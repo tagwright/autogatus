@@ -7,7 +7,7 @@ import os
 import tempfile
 
 from .alerts import filter_alerts
-from .labels import parse_container
+from .labels import parse_container_endpoints
 from .offline import (
     BAD_VALUE_LOG,
     INVALID,
@@ -23,8 +23,14 @@ from .offline import (
     parse_offline,
 )
 from .render import render, render_stable
+from .validate import SkipNotes, tier1_problem
 
 logger = logging.getLogger("autogatus")
+
+
+# An unexpected error while building one container's endpoints or checks. The
+# cycle goes on for every other container (C6).
+CONTAINED_LOG = "container %s: %s: %s while building its endpoints, skipped this cycle"
 
 
 class DockerListError(Exception):
@@ -102,6 +108,8 @@ class OfflineNotes:
 
 # One per process, like the alert-drop warnings. A restart starts it empty.
 offline_notes = OfflineNotes()
+# The tier-1 endpoints skipped as invalid, warned once each while the cause lasts.
+tier1_skips = SkipNotes()
 
 
 def list_containers(client) -> list:
@@ -120,9 +128,11 @@ def gather_endpoints(
 
     Lists all containers, not just running ones, so a labeled service that
     crashes or is stopped keeps its endpoint and Gatus fails the probe and alerts.
-    A container removed from the daemon drops out on its own. A single container
-    with a malformed endpoint (e.g. missing url) is logged and skipped rather than
-    taking the whole reconcile down. Requested alert channels are filtered against
+    A container removed from the daemon drops out on its own. An endpoint Gatus
+    would refuse (``validate.tier1_problem``, a missing url included) is skipped
+    with one WARN while the cause lasts, and its siblings are still written. Any
+    other error building one container's endpoints is logged with its name and
+    skips only that container this cycle. Requested alert channels are filtered against
     ``allowlist`` (the providers Gatus has configured); unconfigured ones are
     dropped with a warning. A parked container (``autogatus.offline``) keeps its
     endpoints, still probed and still enabled, with no alerts, so they page
@@ -133,29 +143,46 @@ def gather_endpoints(
     if containers is None:
         containers = list_containers(client)
     endpoints = []
+    tier1_skips.begin()
     for container in containers:
-        labels = container.labels or {}
-        name = container.name
-        parked = offline_notes.observe(container) == PARKED
+        name = getattr(container, "name", "?")
         try:
-            found = parse_container(labels, container_name=name, default_group=default_group)
-        except ValueError as e:
-            logger.warning("skipping container %s: %s", name, e)
-            continue
-        for ep in found:
-            if parked:
-                ep.pop("alerts", None)
-            elif allowlist is not None and "alerts" in ep:
-                kept = filter_alerts(ep["alerts"], allowlist, f"{ep['group']}/{ep['name']}")
-                if kept:
-                    ep["alerts"] = kept
-                else:
-                    ep.pop("alerts")
-        if found:
-            logger.debug("container %s -> %d endpoint(s)", name, len(found))
-            endpoints.extend(found)
+            endpoints.extend(_container_endpoints(container, default_group, allowlist))
+        except Exception as e:  # one container's error never stops the others (C6)
+            logger.warning(CONTAINED_LOG, name, type(e).__name__, e)
+    tier1_skips.end()
     offline_notes.prune(containers)
     return endpoints
+
+
+def _container_endpoints(container, default_group: str, allowlist) -> list:
+    """One container's valid tier-1 endpoints, each invalid one skipped."""
+    labels = container.labels or {}
+    name = container.name
+    parked = offline_notes.observe(container) == PARKED
+    found, missing = parse_container_endpoints(
+        labels, container_name=name, default_group=default_group
+    )
+    for endpoint_id, ref in missing:
+        tier1_skips.skip(name, ref, f"no gatus.{endpoint_id}.url")
+    kept = []
+    for ep in found:
+        if parked:
+            ep.pop("alerts", None)
+        elif allowlist is not None and "alerts" in ep:
+            allowed = filter_alerts(ep["alerts"], allowlist, f"{ep['group']}/{ep['name']}")
+            if allowed:
+                ep["alerts"] = allowed
+            else:
+                ep.pop("alerts")
+        problem = tier1_problem(ep)
+        if problem:
+            tier1_skips.skip(name, f"{ep.get('group', '')}/{ep.get('name', '')}", problem)
+            continue
+        kept.append(ep)
+    if kept:
+        logger.debug("container %s -> %d endpoint(s)", name, len(kept))
+    return kept
 
 
 def _fsync_dir(directory: str) -> None:

@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 import yaml
 
 from autogatus import __main__ as entry
-from autogatus import reconcile
+from autogatus import duration, reconcile
 from autogatus.health import Thresholds, Verdict
 from autogatus.monitor import ContainerMonitor
 from autogatus.reconcile import Writer
@@ -301,10 +301,15 @@ class Rig:
 
     def restart(self) -> None:
         """A new monitor, store and writer, as run() makes them on startup. The
-        process-wide offline log notes start empty too, as in a new process."""
-        notes = getattr(reconcile, "offline_notes", None)
-        if notes is not None:
-            notes.reset()
+        process-wide log notes (offline, tier-1 skips, bad durations) start
+        empty too, as in a new process."""
+        for name in ("offline_notes", "tier1_skips"):
+            notes = getattr(reconcile, name, None)
+            if notes is not None:
+                notes.reset()
+        duration_notes = getattr(duration, "duration_notes", None)
+        if duration_notes is not None:
+            duration_notes.reset()
         self.writer = FaultWriter(self.output)
         if not self.monitoring:
             self.store = None

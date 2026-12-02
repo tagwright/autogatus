@@ -126,7 +126,12 @@ def parse_container_checks(
                     container_name,
                 )
                 _warned_desc_alias.add(tag)
-        timeout = parse_duration_seconds(fields.get("timeout"), DEFAULT_TIMEOUT)
+        timeout = parse_duration_seconds(
+            fields.get("timeout"),
+            DEFAULT_TIMEOUT,
+            source=f"autogatus.check.{cid}.timeout on {container_name}",
+            owner=container_name,
+        )
         # A check's own alerts (shorthand or structured), else it inherits the
         # container's autogatus.alerts, else the global default. `none` on the
         # check keeps it silenced and does not cascade.

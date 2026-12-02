@@ -174,6 +174,8 @@ def run(deps: Deps) -> int:
     s = deps.settings
     sleep = deps.sleep or deps.stop.wait
     _apply_settings(s)
+    for warning in s.config_warnings:
+        logger.warning(warning)
     if s.legacy_exec_env:
         logger.warning(
             "AUTOGATUS_EXEC_CHECKS is deprecated and will be removed at 1.0, "
@@ -306,24 +308,39 @@ def _tick(client, writer: Writer, monitor) -> None:
         return
 
     # Write declarations first so Gatus loads them before we push their statuses.
-    wrote = writer.reconcile(endpoints, external_endpoints=declarations)
+    # A failed write is not a Docker error (C5, B5-P13): it is logged at ERROR
+    # every cycle it fails, the last file stays where it is, and the cycle's
+    # verdicts are still pushed, which keeps the endpoints Gatus already loaded
+    # alive. The Writer keeps its last content, so the next cycle tries again.
+    write_failed = False
+    try:
+        wrote = writer.reconcile(endpoints, external_endpoints=declarations)
+    except Exception as e:
+        wrote = False
+        write_failed = True
+        logger.error(
+            "config write to %s FAILED (%s: %s); Gatus keeps the last file, "
+            "pushing this cycle's verdicts anyway",
+            getattr(writer, "output_path", "the generated file"),
+            type(e).__name__,
+            e,
+        )
+    status = ", config write FAILED" if write_failed else ", config written" if wrote else ""
 
     if monitor is not None:
         pushed = monitor.push_all(verdicts)
         total = len(verdicts)
         failed = total - pushed
         # Keep a healthy INFO run quiet: only surface a summary when the config
-        # changed or a push failed. Steady-state cycles stay at DEBUG.
-        if wrote or failed:
+        # changed, a write or a push failed. Steady-state cycles stay at DEBUG.
+        if wrote or failed or write_failed:
             logger.info(
-                "reconcile: %d monitored, %d pushed, %d failed%s",
-                total,
-                pushed,
-                failed,
-                ", config written" if wrote else "",
+                "reconcile: %d monitored, %d pushed, %d failed%s", total, pushed, failed, status
             )
         else:
             logger.debug("reconcile: %d monitored, %d pushed (no change)", total, pushed)
+    elif write_failed:
+        logger.info("reconcile: 0 monitored, 0 pushed, 0 failed%s", status)
 
 
 if __name__ == "__main__":

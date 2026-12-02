@@ -3,10 +3,13 @@ through ``_tick`` (never a silent success, never a cycle that dies)."""
 
 from __future__ import annotations
 
+import logging
+import pathlib
 import time
 
-from fakes import FakeContainer, Rig
+from fakes import FakeContainer, FaultWriter, Rig, make_deps
 
+from autogatus import reconcile
 from autogatus.monitor import _gatus_key
 
 EXEC_CHECK = {"autogatus.check.probe.exec": "true"}
@@ -65,3 +68,71 @@ def test_exec_hang_bounded(tmp_path):
     # The check's own timeout is 1 s, so the hung exec must not hold the cycle
     # anywhere near the fake's 5 s hang.
     assert elapsed < 2.5
+
+
+def test_write_error_surfaces(tmp_path, caplog):
+    # C5, B5-P13: a failed config write is an ERROR each cycle, naming the path
+    # and the error. The last file stays, the cycle's verdicts are still
+    # pushed, the summary ends "config write FAILED", and nothing escapes _tick.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    rig = Rig(tmp_path, [FakeContainer("wf-a"), FakeContainer("wf-b")])
+    rig.tick()
+    before = pathlib.Path(rig.output).read_bytes()
+    rig.client.fleet.append(FakeContainer("wf-c"))  # a change that needs a write
+    rig.writer.write_error = OSError(28, "No space left on device")
+    caplog.clear()
+    for n in range(1, 3):
+        cycle = rig.tick()
+        assert pathlib.Path(rig.output).read_bytes() == before
+        assert sorted(cycle.pushed_keys()) == ["wf-a_wf-a", "wf-b_wf-b", "wf-c_wf-c"]
+        errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == n, errors
+        assert rig.output in errors[-1] and "No space left on device" in errors[-1]
+        summaries = [r.getMessage() for r in caplog.records if r.msg.startswith("reconcile:")]
+        assert len(summaries) == n
+        assert summaries[-1].endswith("config write FAILED"), summaries[-1]
+
+    # The knob cleared, the next cycle writes the change it could not write.
+    rig.writer.write_error = None
+    caplog.clear()
+    cycle = rig.tick()
+    assert cycle.ext("wf-c") is not None
+    summaries = [r.getMessage() for r in caplog.records if r.msg.startswith("reconcile:")]
+    assert summaries == ["reconcile: 3 monitored, 3 pushed, 0 failed, config written"]
+    assert not [r for r in caplog.records if r.levelno == logging.ERROR]
+
+
+def test_write_error_is_not_a_loop_error(tmp_path, caplog):
+    # Through run(): the loop does not treat a write failure as a Docker error,
+    # so there is no reconnect and every cycle still pushes.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    writer = FaultWriter(str(tmp_path / "out" / "autogatus.yaml"))
+    writer.write_error = PermissionError(13, "Permission denied")
+    h = make_deps(tmp_path, [FakeContainer("wf-x")], stop_after=3, writer=writer)
+    assert h.run() == 0
+    assert len(h.clients) == 1, "a write failure must not reconnect"
+    assert [p.key for p in h.pushers[0].pushes] == ["wf-x_wf-x"] * 3
+    assert not [r for r in caplog.records if r.getMessage().startswith("loop error")]
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 3
+
+
+def test_real_write_failure_keeps_last_file(tmp_path, monkeypatch, caplog):
+    # The real atomic write failing at its rename leaves the old file and no
+    # temp file behind, and surfaces the same way.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    rig = Rig(tmp_path, [FakeContainer("wf-r")])
+    rig.tick()
+    before = pathlib.Path(rig.output).read_bytes()
+    rig.client.fleet.append(FakeContainer("wf-s"))
+
+    def no_rename(src, dst):
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(reconcile.os, "replace", no_rename)
+    cycle = rig.tick()
+    assert pathlib.Path(rig.output).read_bytes() == before
+    assert sorted(p.name for p in pathlib.Path(rig.output).parent.iterdir()) == ["autogatus.yaml"]
+    assert "wf-s_wf-s" in cycle.pushed_keys()
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1 and "Read-only file system" in errors[0]

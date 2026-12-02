@@ -16,6 +16,8 @@ import re
 
 import yaml
 
+from .validate import ALERT_BOOL_FIELDS, ALERT_INT_FIELDS, int64_ok, reminder_ok
+
 logger = logging.getLogger("autogatus")
 
 # Values that mean "no alerts" when given to a *.alerts label/env.
@@ -102,13 +104,16 @@ def build_alerts(types, description: str) -> list:
     return [{"type": t, "description": desc} for t in types]
 
 
-# Gatus alert-object option fields, by coerced type. Anything else under
-# alerts.<n>.* is passed through as a stripped string so future Gatus options
-# work without a code change here. minimum-reminder-interval is a Gatus duration
-# (time.Duration), so it stays a string and is NOT coerced to an int, otherwise a
-# value like 10m would be dropped and 600 would decode as 600 nanoseconds.
-_ALERT_INT_FIELDS = {"failure-threshold", "success-threshold"}
-_ALERT_BOOL_FIELDS = {"send-on-resolved", "enabled"}
+# Gatus alert-object option fields, by coerced type. Only the options Gatus
+# v5.36.0 has and autogatus knows are written, each checked against Gatus's own
+# rules (validate.alert_problem). A bad value or an unknown option is dropped with
+# a WARN and never reaches Gatus, whose config load would otherwise fail for the
+# whole fleet (B5-P9). A new Gatus alert option needs a code change here.
+# minimum-reminder-interval is a Gatus duration (time.Duration), so it stays a
+# string and is NOT coerced to an int, otherwise a value like 10m would be
+# dropped and 600 would decode as 600 nanoseconds.
+_ALERT_INT_FIELDS = set(ALERT_INT_FIELDS)
+_ALERT_BOOL_FIELDS = set(ALERT_BOOL_FIELDS)
 _BOOL_TRUE = {"true", "1", "yes", "on"}
 _BOOL_FALSE = {"false", "0", "no", "off"}
 _INDEXED = re.compile(r"alerts\.(\d+)\.(.+)")
@@ -138,10 +143,21 @@ def _build_structured(indexed: dict, default_description: str, context: str) -> 
                 continue
             if field in _ALERT_INT_FIELDS:
                 try:
-                    alert[field] = int(str(raw).strip())
+                    number = int(str(raw).strip())
                 except (TypeError, ValueError):
                     logger.warning(
                         "alerts: %s: alert %d %s=%r is not an int, ignoring the field",
+                        context,
+                        idx,
+                        field,
+                        raw,
+                    )
+                    continue
+                if int64_ok(number):
+                    alert[field] = number
+                else:
+                    logger.warning(
+                        "alerts: %s: alert %d %s=%r is past a 64-bit int, ignoring the field",
                         context,
                         idx,
                         field,
@@ -163,8 +179,28 @@ def _build_structured(indexed: dict, default_description: str, context: str) -> 
                     )
             elif field == "description":
                 alert[field] = sanitize_description(str(raw))
+            elif field == "minimum-reminder-interval":
+                value = str(raw).strip()
+                if reminder_ok(value):
+                    alert[field] = value
+                else:
+                    logger.warning(
+                        "alerts: %s: alert %d %s=%r is not a Go duration from 5m to 720h, "
+                        "ignoring the field",
+                        context,
+                        idx,
+                        field,
+                        raw,
+                    )
             else:
-                alert[field] = str(raw).strip()
+                # Not an option autogatus knows (validate.ALERT_FIELDS). Dropped, so a typo
+                # or a newer Gatus option can never fail the config load.
+                logger.warning(
+                    "alerts: %s: alert %d option %s is not one autogatus knows, ignoring it",
+                    context,
+                    idx,
+                    field,
+                )
         alert.setdefault("description", sanitize_description(default_description))
         alerts.append(alert)
     return alerts

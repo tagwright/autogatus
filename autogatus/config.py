@@ -13,7 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from .alerts import parse_type_list
-from .duration import parse_duration_seconds
+from .duration import describe_bad, read_duration_seconds
+from .validate import MIN_HEARTBEAT_NS, go_duration_ns, valid_gatus_duration
 
 _TRUE = ("true", "1", "yes", "on")
 
@@ -59,6 +60,9 @@ class Settings:
     failure_latch: int = 3
     gatus_config: str = ""
     alert_types: list[str] = field(default_factory=list)
+    # A WARN for each variable that held a bad value and fell back to its
+    # default. load_config reads, it does not log, so run() logs these.
+    config_warnings: tuple[str, ...] = ()
 
     @property
     def output_basename(self) -> str:
@@ -68,7 +72,30 @@ class Settings:
 def load_config(environ: Mapping[str, str] | None = None) -> Settings:
     """Build ``Settings`` from ``environ`` (the process environment when None)."""
     env = os.environ if environ is None else environ
-    resync = parse_duration_seconds(env.get("AUTOGATUS_RESYNC_INTERVAL", "15s"), 15)
+    warnings: list[str] = []
+
+    def seconds(name: str, default: float) -> float:
+        raw = env.get(name)
+        got = read_duration_seconds(raw)
+        if got is not None:
+            return got
+        if raw is not None and raw.strip():
+            warnings.append(describe_bad(raw, name, default))
+        return default
+
+    def heartbeat(name: str, default: str) -> str:
+        # Written into every liveness declaration as a Gatus heartbeat, so it
+        # must be a Go duration Gatus takes: from 10s to 720h (C7).
+        raw = env.get(name, default)
+        ns = go_duration_ns(raw)
+        if ns is not None and valid_gatus_duration(raw) and ns >= MIN_HEARTBEAT_NS:
+            return raw
+        warnings.append(
+            f"invalid {name}={raw!r} (it must be a Go duration from 10s to 720h), using {default}"
+        )
+        return default
+
+    resync = seconds("AUTOGATUS_RESYNC_INTERVAL", 15)
     return Settings(
         output=env.get("AUTOGATUS_OUTPUT", "/output/autogatus.yaml"),
         default_group=env.get("AUTOGATUS_DEFAULT_GROUP", ""),
@@ -82,10 +109,10 @@ def load_config(environ: Mapping[str, str] | None = None) -> Settings:
         push_token=env.get("AUTOGATUS_PUSH_TOKEN", "").strip(),
         stack_map_path=env.get("AUTOGATUS_STACK_MAP", ""),
         headline_metric=env.get("AUTOGATUS_HEADLINE_METRIC", "mem_used_mb"),
-        heartbeat_interval=env.get("AUTOGATUS_HEARTBEAT_INTERVAL", "90s"),
+        heartbeat_interval=heartbeat("AUTOGATUS_HEARTBEAT_INTERVAL", "90s"),
         # Generous by default: a slow disk (raid scrub, backup window) can stall
         # Gatus for several seconds, and a timed-out push is a missed heartbeat.
-        push_timeout=parse_duration_seconds(env.get("AUTOGATUS_PUSH_TIMEOUT", "15s"), 15.0),
+        push_timeout=seconds("AUTOGATUS_PUSH_TIMEOUT", 15.0),
         # AUTOGATUS_ENABLE_EXEC is the on/off switch for exec checks. The old name
         # AUTOGATUS_EXEC_CHECKS stays as a deprecated alias through beta, and a set
         # AUTOGATUS_ENABLE_EXEC wins over it in both directions.
@@ -112,4 +139,5 @@ def load_config(environ: Mapping[str, str] | None = None) -> Settings:
         # tier-2 default channels and the fallback allowlist when none is mounted.
         gatus_config=env.get("AUTOGATUS_GATUS_CONFIG", ""),
         alert_types=parse_type_list(env.get("AUTOGATUS_ALERT_TYPES")) or [],
+        config_warnings=tuple(warnings),
     )

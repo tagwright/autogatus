@@ -97,23 +97,41 @@ def parse_container(labels: dict, container_name: str, default_group: str = "") 
 
     Returns ``[]`` if the container is not enabled or declares no valid endpoint.
     Raises ``ValueError`` if an endpoint is missing its required ``url``.
+    ``parse_container_endpoints`` is the per-endpoint form the reconcile uses.
+    """
+    endpoints, missing = parse_container_endpoints(labels, container_name, default_group)
+    if missing:
+        endpoint_id = missing[0][0]
+        raise ValueError(
+            f"container '{container_name}': endpoint '{endpoint_id}' has no gatus.{endpoint_id}.url"
+        )
+    return endpoints
+
+
+def parse_container_endpoints(
+    labels: dict, container_name: str, default_group: str = ""
+) -> tuple[list, list]:
+    """Compile one container's labels endpoint by endpoint.
+
+    Returns ``(endpoints, missing)``. ``missing`` holds ``(endpoint_id, ref)``
+    for each endpoint with no ``url``, where ``ref`` is its ``<group>/<name>``.
+    One such endpoint costs only itself: its siblings are still compiled.
     """
     if not is_enabled(labels):
-        return []
+        return [], []
 
     group_fallback = default_group or container_name
     endpoints = []
+    missing = []
 
     for endpoint_id, fields in sorted(_group_endpoint_labels(labels).items()):
         url = fields.get("url", "").strip()
-        if not url:
-            raise ValueError(
-                f"container '{container_name}': endpoint '{endpoint_id}' "
-                f"has no gatus.{endpoint_id}.url"
-            )
-
         name = fields.get("name", endpoint_id).strip() or endpoint_id
         group = fields.get("group", group_fallback).strip() or group_fallback
+        if not url:
+            missing.append((endpoint_id, f"{group}/{name}"))
+            continue
+
         interval = fields.get("interval", "60s").strip() or "60s"
 
         conditions = _collect_conditions(fields) or _default_conditions(url)
@@ -150,4 +168,4 @@ def parse_container(labels: dict, container_name: str, default_group: str = "") 
 
         endpoints.append(endpoint)
 
-    return endpoints
+    return endpoints, missing
