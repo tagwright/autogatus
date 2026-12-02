@@ -5,8 +5,8 @@
 # valid for the sha it was produced at. Written by test/integration/harness.py
 # at the end of a run, against git archive of that sha.
 
-sha: 2b0ee2e346468d0dcef1c18162771fcfb323f241
-date: 2026-10-07
+sha: fe2399e9f53be427ddd474bff09f2e5f53617fae
+date: 2026-12-02
 harness: test/integration/harness.py
 dind: docker:29.8.0-dind engine 29.8.0 compose 5.5.1
 gatus: ghcr.io/twin/gatus:v5.36.0
@@ -23,3 +23,20 @@ operator_run:
   H9: pass  # checks and tier-1 while parked
   H10: pass  # stray push
   H11: pass  # failure path, Gatus down while parked to live
+  H12: pass  # stopped service survives an autogatus restart
+  H13: pass  # one-shots done, across an autogatus restart
+  H14: pass  # one-shot fails, then completes
+  H15: pass  # unless-stopped exit 0 pages
+  H16: pass  # recreate whose start fails
+  H17: pass  # failure path, Gatus down while a one-shot completes
+  H18: pass  # tier-1 endpoint to a sibling's port
+  H19: pass  # removal
+  H20: pass  # token reused across an autogatus restart
+  H21: pass  # crash pages, start resolves
+  H22: pass  # failure latch on a restart loop
+  H23: pass  # alert allowlist
+  H24: pass  # tcp checks up and down
+  H25: pass  # bad label values
+  H26: pass  # dollar signs in labels
+  H27: pass  # key collisions
+  H28: pass  # no rewrite for snooze or --rm

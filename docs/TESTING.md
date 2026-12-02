@@ -144,9 +144,9 @@ Scripts are under `test/integration/`: `test/integration/harness.py`, `test/inte
 
 The attested sha is the parent of the commit that adds `LAST-RUN`, since a commit cannot hold its own sha. That commit changes only `test/integration/LAST-RUN` and the sha line below. The release workflow, `.github/workflows/release.yml`, checks both at the tag and refuses to publish when either fails, so a release tag goes on that commit. It also reads the results with `test/integration/check_last_run.py` and refuses unless every scenario under `operator_run:` reads `pass` and there is at least one, because a failed run writes `LAST-RUN` too. `tests/test_release_check.py` proves it on a full pass, a `FAIL` followed by `not run` lines, a lone `not run`, an empty section and a file with no section.
 
-Harness status: operator-run, last run at sha 2b0ee2e346468d0dcef1c18162771fcfb323f241 on date 2026-10-07, scenarios H1 to H11, which cover the offline label only.
+Harness status: operator-run, last run at sha fe2399e9f53be427ddd474bff09f2e5f53617fae on date 2026-12-02, scenarios H1 to H28, all pass.
 
-The harness does not yet cover container lifecycle after a restart, tier-1 endpoints, token reuse, bad labels, `$`, collisions, snooze rewrites or auto-removed containers. Until it does and is run, those paths are proven at Level 2 and `untested` live.
+H1 to H11 cover the offline label. H12 to H28 cover container lifecycle after a restart, tier-1 endpoints, token reuse, bad labels, `$`, collisions, snooze rewrites and auto-removed containers, so those paths are proven live at that sha as well as at Level 2.
 
 ## Untested
 
