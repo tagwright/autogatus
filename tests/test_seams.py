@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import os
 
-from fakes import FakeClient, FakeContainer, FaultWriter, Rig, make_deps
+from fakes import FakeClient, FakeContainer, Rig, make_deps
+
+from autogatus import __main__ as entry
 
 TIER1 = {
     "gatus.enable": "true",
@@ -66,16 +68,20 @@ def test_explicit_token_wins_and_is_not_persisted(tmp_path):
     assert not os.path.exists(tmp_path / "out" / ".autogatus-token")
 
 
-def test_monitor_kept_across_reconnect(tmp_path):
-    writer = FaultWriter(str(tmp_path / "out" / "autogatus.yaml"))
+def test_monitor_kept_across_reconnect(tmp_path, monkeypatch):
+    real_tick = entry._tick
+    ticks = []
 
-    def on_sleep(n):
-        if n == 1:
-            writer.write_error = None  # the failure was one cycle only
+    def tick_failing_once(*args, **kwargs):
+        ticks.append(1)
+        if len(ticks) == 1:
+            raise RuntimeError("Docker connection lost")  # the failure was one cycle only
+        return real_tick(*args, **kwargs)
 
-    writer.write_error = OSError("disk full")
-    # The first cycle's write fails, which is a loop error, so run() reconnects.
-    h = make_deps(tmp_path, _fleet(), stop_after=4, on_sleep=on_sleep, writer=writer)
+    # The first cycle raises out of _tick, which is a loop error, so run()
+    # reconnects. (A failed config write no longer is one, C5.)
+    monkeypatch.setattr(entry, "_tick", tick_failing_once)
+    h = make_deps(tmp_path, _fleet(), stop_after=4)
     assert h.run() == 0
     assert len(h.clients) == 2, "run() should have reconnected once"
     assert len(h.monitors) == 1, "the monitor must survive a reconnect"
