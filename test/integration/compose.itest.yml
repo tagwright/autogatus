@@ -8,6 +8,10 @@ services:
     container_name: autogatus-itest-gatus
     labels:
       autogatus.enable: "false"
+    environment:
+      # A planted value, never a real secret. H26 shows that a reference to
+      # SECRETX in a label reaches Gatus as text and is never expanded.
+      SECRETX: hunter2
     ports: !override
       - "127.0.0.1:18080:8080"
     volumes: !override
@@ -24,7 +28,11 @@ services:
     environment:
       AUTOGATUS_MONITOR_CONTAINERS: "true"
       AUTOGATUS_GATUS_URL: http://gatus:8080
-      AUTOGATUS_PUSH_TOKEN: ${ITEST_TOKEN:?}
+      # No AUTOGATUS_PUSH_TOKEN: autogatus generates one and keeps it in its
+      # output volume, as the shipped example does, which H20 restarts across.
+      # The harness sets 0 (push every cycle) for H1 to H11 and empty (the
+      # default push rule) from H12 on.
+      AUTOGATUS_PUSH_INTERVAL: ${ITEST_PUSH_INTERVAL:-}
       AUTOGATUS_RESYNC_INTERVAL: "2s"
       AUTOGATUS_HEARTBEAT_INTERVAL: "30s"
       AUTOGATUS_ENABLE_EXEC: "true"
