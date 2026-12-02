@@ -303,7 +303,7 @@ class Rig:
         """A new monitor, store and writer, as run() makes them on startup. The
         process-wide log notes (offline, tier-1 skips, bad durations) start
         empty too, as in a new process."""
-        for name in ("offline_notes", "tier1_skips", "tier1_collisions"):
+        for name in ("offline_notes", "tier1_skips", "tier1_collisions", "unconsumed_notes"):
             notes = getattr(reconcile, name, None)
             if notes is not None:
                 notes.reset()

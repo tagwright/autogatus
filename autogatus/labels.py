@@ -28,10 +28,19 @@ from __future__ import annotations
 
 import re
 
-from .alerts import build_alerts, parse_alerts
+from .alerts import ALERT_INDEXED, build_alerts, parse_alerts
+from .validate import ALERT_FIELDS
 
 ENABLE_KEY = "gatus.enable"
 PREFIX = "gatus."
+
+# The gatus.<id>.<field> fields tier-1 parsing reads into the endpoint it
+# writes, beside conditions.<n>, headers.<k> and a known alert option under
+# alerts.<n>. Any other key under gatus. but gatus.enable is unconsumed (C12).
+READ_FIELDS = frozenset(
+    ("url", "name", "group", "interval", "method", "body", "alert-description", "alerts")
+)
+_CONDITION = re.compile(r"conditions\.(\d+)")
 
 _TRUE = {"true", "1", "yes", "on"}
 
@@ -78,7 +87,7 @@ def _collect_conditions(fields: dict) -> list:
     """Pull ``conditions.<n>`` fields, ordered by their numeric index."""
     found = []
     for field, value in fields.items():
-        m = re.fullmatch(r"conditions\.(\d+)", field)
+        m = _CONDITION.fullmatch(field)
         if m:
             found.append((int(m.group(1)), value))
     return [v for _, v in sorted(found, key=lambda t: t[0])]
@@ -126,8 +135,7 @@ def parse_container_endpoints(
 
     for endpoint_id, fields in sorted(_group_endpoint_labels(labels).items()):
         url = fields.get("url", "").strip()
-        name = fields.get("name", endpoint_id).strip() or endpoint_id
-        group = fields.get("group", group_fallback).strip() or group_fallback
+        name, group = _name_and_group(endpoint_id, fields, group_fallback)
         if not url:
             missing.append((endpoint_id, f"{group}/{name}"))
             continue
@@ -160,7 +168,12 @@ def parse_container_endpoints(
         # `none` silences. These are the requested alerts, filtered against
         # Gatus's configured providers downstream.
         default_desc = fields.get("alert-description", "").strip() or f"{name} is down"
-        alerts = parse_alerts(fields, default_description=default_desc, context=f"{group}/{name}")
+        alerts = parse_alerts(
+            fields,
+            default_description=default_desc,
+            context=f"{group}/{name}",
+            warn_unknown=False,  # an unknown option is an unconsumed key (C12)
+        )
         if alerts is None:
             alerts = build_alerts(["custom"], default_desc)
         if alerts:
@@ -169,3 +182,41 @@ def parse_container_endpoints(
         endpoints.append(endpoint)
 
     return endpoints, missing
+
+
+def _name_and_group(endpoint_id: str, fields: dict, group_fallback: str) -> tuple[str, str]:
+    name = fields.get("name", endpoint_id).strip() or endpoint_id
+    group = fields.get("group", group_fallback).strip() or group_fallback
+    return name, group
+
+
+def _field_read(field: str) -> bool:
+    """Whether tier-1 parsing reads ``gatus.<id>.<field>`` into its endpoint."""
+    if field in READ_FIELDS or _CONDITION.fullmatch(field) or field.startswith("headers."):
+        return True
+    m = ALERT_INDEXED.fullmatch(field)
+    return m is not None and m.group(2) in ALERT_FIELDS
+
+
+def unconsumed_keys(
+    labels: dict, container_name: str, default_group: str = ""
+) -> list[tuple[str, str | None]]:
+    """Every label key under ``gatus.`` that tier-1 parsing does not read
+    (C12), in key order, each with the ``<group>/<name>`` of the endpoint it
+    sits under, or None for a key under no endpoint (a bare ``gatus.<x>``, or an
+    empty id). ``gatus.enable`` is never one. Pure: it changes nothing parsed."""
+    group_fallback = default_group or container_name
+    buckets = _group_endpoint_labels(labels)
+    out: list[tuple[str, str | None]] = []
+    for key in sorted(labels):
+        if not key.startswith(PREFIX) or key == ENABLE_KEY:
+            continue
+        endpoint_id, dot, field = key[len(PREFIX) :].partition(".")
+        if not dot or not endpoint_id:
+            out.append((key, None))
+            continue
+        if _field_read(field):
+            continue
+        name, group = _name_and_group(endpoint_id, buckets.get(endpoint_id, {}), group_fallback)
+        out.append((key, f"{group}/{name}"))
+    return out

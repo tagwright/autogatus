@@ -8,7 +8,7 @@ import tempfile
 
 from .alerts import filter_alerts
 from .gatuskey import CollisionNotes, KeyOwners, gatus_key
-from .labels import parse_container_endpoints
+from .labels import parse_container_endpoints, unconsumed_keys
 from .offline import (
     BAD_VALUE_LOG,
     INVALID,
@@ -114,6 +114,43 @@ tier1_skips = SkipNotes()
 # The tier-1 endpoints that lost their Gatus key to another tier-1 endpoint (C11).
 tier1_collisions = CollisionNotes()
 
+UNCONSUMED_LOG = (
+    "unconsumed label %s on %s (endpoint %s): autogatus does not read it, so Gatus never sees it"
+)
+
+
+class UnconsumedNotes:
+    """One WARN per (container name, label key) for each ``gatus.*`` label
+    tier-1 parsing does not read (C12), for as long as the label is there.
+    ``begin`` and ``end`` bracket a cycle, and a pair not seen in a cycle is
+    forgotten, so a removed container's record goes with it and a label that
+    comes back warns again."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self._live: set[tuple[str, str]] = set()
+        self._seen: set[tuple[str, str]] = set()
+
+    def begin(self) -> None:
+        self._seen = set()
+
+    def observe(self, container: str, found) -> None:
+        for key, ref in found:
+            tag = (container, key)
+            self._seen.add(tag)
+            if tag in self._live:
+                continue
+            self._live.add(tag)
+            logger.warning(UNCONSUMED_LOG, key, container, ref or "none")
+
+    def end(self) -> None:
+        self._live &= self._seen
+
+
+unconsumed_notes = UnconsumedNotes()
+
 
 def list_containers(client) -> list:
     """The one container listing a cycle makes (``_tick`` shares it between the
@@ -159,6 +196,7 @@ def gather_endpoints(
     owners = KeyOwners(tier1_collisions)
     tier1_skips.begin()
     tier1_collisions.begin()
+    unconsumed_notes.begin()
     for container in sorted(containers, key=lambda c: str(getattr(c, "name", ""))):
         name = getattr(container, "name", "?")
         try:
@@ -172,6 +210,7 @@ def gather_endpoints(
                 endpoints.append(ep)
     tier1_skips.end()
     tier1_collisions.end()
+    unconsumed_notes.end()
     offline_notes.prune(containers)
     if claims is not None:
         claims.update(owners.owners)
@@ -182,6 +221,7 @@ def _container_endpoints(container, default_group: str, allowlist) -> list:
     """One container's valid tier-1 endpoints, each invalid one skipped."""
     labels = container.labels or {}
     name = container.name
+    unconsumed_notes.observe(name, unconsumed_keys(labels, name, default_group))
     parked = offline_notes.observe(container) == PARKED
     found, missing = parse_container_endpoints(
         labels, container_name=name, default_group=default_group

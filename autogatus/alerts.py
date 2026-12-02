@@ -117,6 +117,8 @@ _ALERT_BOOL_FIELDS = set(ALERT_BOOL_FIELDS)
 _BOOL_TRUE = {"true", "1", "yes", "on"}
 _BOOL_FALSE = {"false", "0", "no", "off"}
 _INDEXED = re.compile(r"alerts\.(\d+)\.(.+)")
+# The same pattern, for the tier-1 unconsumed-key check (labels.unconsumed_keys).
+ALERT_INDEXED = _INDEXED
 
 
 def _collect_indexed_alerts(fields: dict) -> dict:
@@ -129,7 +131,9 @@ def _collect_indexed_alerts(fields: dict) -> dict:
     return out
 
 
-def _build_structured(indexed: dict, default_description: str, context: str) -> list:
+def _build_structured(
+    indexed: dict, default_description: str, context: str, warn_unknown: bool = True
+) -> list:
     alerts = []
     for idx in sorted(indexed):
         sub = indexed[idx]
@@ -192,9 +196,11 @@ def _build_structured(indexed: dict, default_description: str, context: str) -> 
                         field,
                         raw,
                     )
-            else:
+            elif warn_unknown:
                 # Not an option autogatus knows (validate.ALERT_FIELDS). Dropped, so a typo
-                # or a newer Gatus option can never fail the config load.
+                # or a newer Gatus option can never fail the config load. A tier-1
+                # label's caller passes warn_unknown=False, because its unconsumed-key
+                # WARN (C12) is that label's one line.
                 logger.warning(
                     "alerts: %s: alert %d option %s is not one autogatus knows, ignoring it",
                     context,
@@ -206,7 +212,9 @@ def _build_structured(indexed: dict, default_description: str, context: str) -> 
     return alerts
 
 
-def parse_alerts(fields: dict, default_description: str, context: str = "alerts"):
+def parse_alerts(
+    fields: dict, default_description: str, context: str = "alerts", warn_unknown: bool = True
+):
     """Resolve one site's alert config into a list of Gatus alert dicts.
 
     Two forms are accepted at the same site:
@@ -215,11 +223,12 @@ def parse_alerts(fields: dict, default_description: str, context: str = "alerts"
       - shorthand: ``alerts=custom,ntfy`` (each type gets a default alert)
     Structured wins when any ``alerts.<n>.*`` keys are present. Returns ``None``
     when no alert config is present (the caller applies its default), ``[]`` when
-    explicitly silenced with a ``none`` scalar, or a list of alert dicts.
+    explicitly silenced with a ``none`` scalar, or a list of alert dicts. An
+    unknown option is dropped, with a WARN unless ``warn_unknown`` is False.
     """
     indexed = _collect_indexed_alerts(fields)
     if indexed:
-        return _build_structured(indexed, default_description, context)
+        return _build_structured(indexed, default_description, context, warn_unknown)
     types = parse_type_list(fields.get("alerts"))
     if types is None:
         return None

@@ -19,7 +19,7 @@ import logging
 
 import pytest
 import yaml
-from fakes import FakeContainer, Rig
+from fakes import FakeContainer, Rig, normalize
 from gatusport import dollar_runs, gatus_reads
 
 from autogatus import config as config_mod
@@ -483,3 +483,58 @@ def test_collision_survivor_details(tmp_path):
     assert rig.tick().ext("whoami") is not None
     target.labels = labels
     assert rig.tick().ext("whoami") is None
+
+
+# --- C12: every unconsumed gatus.* label is named once ------------------------
+
+UNREAD = {
+    "gatus.enable": "true",
+    "gatus.web.url": "http://svc:80/",
+    "gatus.web.intervl": "30s",
+    "gatus.web.alerts.0.type": "custom",
+    "gatus.web.alerts.0.typo": "1",
+    "gatus.foo": "bar",
+    # A tier-2 alert option autogatus does not know keeps its own WARN (B5-P9).
+    "autogatus.alerts.0.type": "custom",
+    "autogatus.alerts.0.typo": "1",
+}
+
+UNREAD_LINES = [
+    "unconsumed label gatus.foo on hw-unread (endpoint none): autogatus does not read it, "
+    "so Gatus never sees it",
+    "unconsumed label gatus.web.alerts.0.typo on hw-unread (endpoint hw-unread/web): "
+    "autogatus does not read it, so Gatus never sees it",
+    "unconsumed label gatus.web.intervl on hw-unread (endpoint hw-unread/web): autogatus "
+    "does not read it, so Gatus never sees it",
+]
+
+
+def _unconsumed_lines(caplog):
+    return sorted(m for m in _messages(caplog, logging.WARNING) if m.startswith("unconsumed"))
+
+
+def test_unconsumed_warns_once(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="autogatus")
+    unread = ("gatus.web.intervl", "gatus.foo", "gatus.web.alerts.0.typo")
+    read = {k: v for k, v in UNREAD.items() if k not in unread}
+    control = Rig(tmp_path / "b", [FakeContainer("hw-unread", labels=read)])
+    expected = [normalize(control.tick().text) for _ in range(3)]
+    target = FakeContainer("hw-unread", labels=dict(UNREAD))
+    rig = Rig(tmp_path / "a", [target])  # a new process: the notes start empty
+    caplog.clear()
+    for n in range(3):
+        # It never changes what is written.
+        assert normalize(rig.tick().text) == expected[n]
+    assert _unconsumed_lines(caplog) == UNREAD_LINES
+    # The tier-1 unknown alert option has C12's line as its only line, and the
+    # tier-2 one keeps its own.
+    known = [m for m in _messages(caplog, logging.WARNING) if "is not one autogatus knows" in m]
+    assert known and all(m.startswith("alerts: container hw-unread:") for m in known), known
+    # Gone, then back: it warns again, as the cause is new.
+    caplog.clear()
+    target.labels.pop("gatus.foo")
+    rig.tick()
+    assert _unconsumed_lines(caplog) == []
+    target.labels["gatus.foo"] = "bar"
+    rig.tick()
+    assert _unconsumed_lines(caplog) == [UNREAD_LINES[0]]
