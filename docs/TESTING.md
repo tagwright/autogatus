@@ -142,7 +142,7 @@ Two mutations of the push rule cannot be killed because they are equivalent to t
 
 Scripts are under `test/integration/`: `test/integration/harness.py`, `test/integration/sink.py`, `test/integration/compose.itest.yml` and `test/integration/gatus-config.yaml`, described in `test/integration/README.md`. It drives the shipped image through the shipped `examples/docker-compose.yml` against a real Gatus v5.36.0 in a privileged Docker-in-Docker container, never the host's socket. CI runs on hosted runners with no Docker socket, so the harness is run by hand, and `test/integration/LAST-RUN` attests the result for one sha.
 
-The attested sha is the parent of the commit that adds `LAST-RUN`, since a commit cannot hold its own sha. That commit changes only `test/integration/LAST-RUN` and the sha line below.
+The attested sha is the parent of the commit that adds `LAST-RUN`, since a commit cannot hold its own sha. That commit changes only `test/integration/LAST-RUN` and the sha line below. The release workflow, `.github/workflows/release.yml`, checks both at the tag and refuses to publish when either fails, so a release tag goes on that commit.
 
 Harness status: operator-run, last run at sha 2b0ee2e346468d0dcef1c18162771fcfb323f241 on date 2026-10-07, scenarios H1 to H11, which cover the offline label only.
 

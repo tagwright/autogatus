@@ -33,8 +33,34 @@ jobs:
       - name: Pytest
         run: pytest -q
 
+  # The live harness is run by hand (these runners have no Docker socket), and
+  # test/integration/LAST-RUN attests one run. A commit cannot hold its own sha,
+  # so the attested sha is the parent of the commit that adds LAST-RUN, and that
+  # commit changes only LAST-RUN and the harness status line in docs/TESTING.md.
+  # A tag anywhere else is refused, so a release is always the code the harness
+  # last passed on.
+  last-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check LAST-RUN attests this tag's parent
+        run: |
+          if ! test "$(git rev-parse HEAD~1)" = "$(awk '/^sha:/{print $2}' test/integration/LAST-RUN)"; then
+            echo "::error::test/integration/LAST-RUN does not name the tagged commit's parent $(git rev-parse HEAD~1)"
+            exit 1
+          fi
+          changed="$(git diff --name-only HEAD~1 HEAD | LC_ALL=C sort)"
+          if ! test "$changed" = "$(printf '%s\n' docs/TESTING.md test/integration/LAST-RUN)"; then
+            echo "::error::the tagged commit must change exactly docs/TESTING.md and test/integration/LAST-RUN, it changes: $(echo $changed)"
+            exit 1
+          fi
+          echo "LAST-RUN attests $(git rev-parse HEAD~1), the tagged commit's parent"
+
   publish:
-    needs: test
+    needs: [test, last-run]
     runs-on: ubuntu-latest
     permissions:
       contents: write
