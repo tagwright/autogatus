@@ -1,4 +1,11 @@
-"""Render compiled endpoints + external-endpoint declarations into Gatus YAML."""
+"""Render compiled endpoints + external-endpoint declarations into Gatus YAML.
+
+Gatus runs ``os.ExpandEnv`` over its whole config file after turning each ``$$``
+into a literal ``$`` (``config/config.go``), so a single ``$`` in a label would
+be expanded from Gatus's own environment, which can hold its secrets (#3493).
+Every string written, every scalar and every map key, has each ``$`` doubled, so
+Gatus reads back exactly the text autogatus meant (C8).
+"""
 
 from __future__ import annotations
 
@@ -11,13 +18,25 @@ def _sort_key(item: dict):
     return (item.get("group", ""), item.get("name", ""))
 
 
+def escape_dollars(value):
+    """``value`` with each ``$`` doubled in every string inside it, map keys
+    included. Gatus turns ``$$`` back into ``$`` and expands nothing else."""
+    if isinstance(value, str):
+        return value.replace("$", "$$")
+    if isinstance(value, dict):
+        return {escape_dollars(k): escape_dollars(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [escape_dollars(v) for v in value]
+    return value
+
+
 def _payload(endpoints, external_endpoints) -> dict:
     doc = {}
     if endpoints:
         doc["endpoints"] = sorted(endpoints, key=_sort_key)
     if external_endpoints:
         doc["external-endpoints"] = sorted(external_endpoints, key=_sort_key)
-    return doc
+    return escape_dollars(doc)
 
 
 def render(endpoints, external_endpoints=None, generated_by: str = "autogatus") -> str:

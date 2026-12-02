@@ -18,7 +18,9 @@ from __future__ import annotations
 import logging
 
 import pytest
+import yaml
 from fakes import FakeContainer, Rig
+from gatusport import dollar_runs, gatus_reads
 
 from autogatus import config as config_mod
 from autogatus import monitor as monitor_mod
@@ -214,3 +216,39 @@ def test_bad_env_durations_fall_back_with_a_startup_warn():
     )
     clean = config_mod.load_config({"AUTOGATUS_HEARTBEAT_INTERVAL": "2m"})
     assert (clean.heartbeat_interval, clean.config_warnings) == ("2m", ())
+
+
+# --- C8: every $ reaches Gatus as a literal $ ---------------------------------
+
+DOLLAR_LABELS = {
+    "gatus.enable": "true",
+    "gatus.site.url": "http://svc:80/$path?q=${HOME}",
+    "gatus.site.name": "leak-${SECRETX}-end",
+    "gatus.site.headers.X-$Key": "v$1",
+    "gatus.site.conditions.0": "[BODY] == $$5",
+    "gatus.site.body": '{"a": "$b"}',
+    "gatus.site.alert-description": "costs $5 a month",
+    "autogatus.check.p.exec": "true",
+    "autogatus.check.p.name": "costs-$5",
+}
+
+
+def test_dollar_in_file(tmp_path):
+    rig = Rig(tmp_path, [FakeContainer("dollar", labels=DOLLAR_LABELS), FakeContainer(NEIGHBOUR)])
+    cycle = rig.tick()
+    assert all(n % 2 == 0 for n in dollar_runs(cycle.text)), cycle.text
+    env = {"SECRETX": "hunter2", "HOME": "/root", "path": "P", "Key": "K", "1": "one", "b": "B"}
+    read = gatus_reads(cycle.text, env)
+    assert "hunter2" not in read
+    doc = yaml.safe_load(read)
+    (site,) = [e for e in doc["endpoints"] if e["name"] == "leak-${SECRETX}-end"]
+    assert site["url"] == "http://svc:80/$path?q=${HOME}"
+    assert site["headers"] == {"X-$Key": "v$1"}
+    assert site["conditions"] == ["[BODY] == $$5"]
+    assert site["body"] == '{"a": "$b"}'
+    assert site["alerts"][0]["description"] == "costs $5 a month"
+    (check,) = [d for d in doc["external-endpoints"] if d["name"] == "costs-$5"]
+    assert check["group"] == "dollar"
+    # The check is still declared and pushed under its key.
+    assert cycle.pushes_for(_gatus_key("dollar", "costs-$5"))
+    assert cycle.pushes_for(_gatus_key(NEIGHBOUR, NEIGHBOUR))
