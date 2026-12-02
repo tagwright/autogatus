@@ -21,7 +21,9 @@ anything else.
 
 One container on the host: `autogatus-itest-dind`, a privileged `docker:dind`
 whose daemon listens on its unix socket only and keeps its store on a tmpfs, so
-nothing it pulls or builds lands on the host's disks. It carries the label
+nothing it pulls or builds lands on the host's disks. Its memory is capped at
+6g with no swap (`AUTOGATUS_ITEST_DIND_MEMORY` changes it), the store
+included, and the run logs the peak it reached. It carries the label
 `autogatus.enable=false`, so an autogatus already running on the host does not
 monitor it. Everything else runs inside that daemon and never touches the
 host's containers:

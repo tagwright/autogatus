@@ -53,6 +53,7 @@ REPO = HERE.parent.parent
 
 DIND = "autogatus-itest-dind"
 DIND_IMAGE = os.environ.get("AUTOGATUS_ITEST_DIND_IMAGE", "docker:29.8.0-dind")
+DIND_MEMORY = os.environ.get("AUTOGATUS_ITEST_DIND_MEMORY", "6g")
 GATUS_IMAGE = "ghcr.io/twin/gatus:v5.36.0"
 BASE_IMAGES = ["python:3.12-slim", "alpine:3.22"]
 PROJECT = "autogatus-itest"
@@ -559,6 +560,12 @@ def restart_autogatus() -> float:
 # --- setup and teardown --------------------------------------------------------
 
 
+def log_memory_peak() -> None:
+    r = run(["docker", "exec", DIND, "cat", "/sys/fs/cgroup/memory.peak"], check_rc=False)
+    if r.returncode == 0 and r.stdout.strip().isdigit():
+        log(f"dind memory peak {int(r.stdout) / 2**30:.2f} GiB, cap {DIND_MEMORY}")
+
+
 def cleanup() -> None:
     r = run(["docker", "rm", "-f", "-v", DIND], check_rc=False)
     if r.returncode == 0:
@@ -578,6 +585,13 @@ def setup(sha: str) -> None:
             DIND,
             "--label",
             "autogatus.enable=false",
+            # Everything in the dind, its in-memory store included, counts
+            # against this cap, so a runaway is killed in the dind instead of
+            # starving the host.
+            "--memory",
+            DIND_MEMORY,
+            "--memory-swap",
+            DIND_MEMORY,
             # The dind's image and container store lives in memory, so a run is
             # not held up by slow disks and leaves nothing on them.
             "--tmpfs",
@@ -1754,6 +1768,7 @@ def main() -> int:
                     log(f"--- last lines of {name}\n{tail.stdout}{tail.stderr}")
             except Exception as e:
                 log(f"could not collect failure state: {e}")
+        log_memory_peak()
         if args.keep:
             log(f"--keep: leaving {DIND} up, remove it with docker rm -f -v {DIND}")
         else:
