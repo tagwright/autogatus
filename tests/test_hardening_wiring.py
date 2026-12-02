@@ -25,6 +25,7 @@ from gatusport import dollar_runs, gatus_reads
 from autogatus import config as config_mod
 from autogatus import monitor as monitor_mod
 from autogatus.monitor import _gatus_key
+from autogatus.push import GatusPusher
 
 NEIGHBOUR = "steady"
 
@@ -252,3 +253,233 @@ def test_dollar_in_file(tmp_path):
     # The check is still declared and pushed under its key.
     assert cycle.pushes_for(_gatus_key("dollar", "costs-$5"))
     assert cycle.pushes_for(_gatus_key(NEIGHBOUR, NEIGHBOUR))
+
+
+# --- C10: only proven keys are pushed, and a late 404 is a WARN ---------------
+
+UNPROVEN = {
+    "autogatus.check.one.exec": "echo one",
+    "autogatus.check.one.name": "café",
+    "autogatus.check.two.exec": "echo two",
+    "autogatus.check.two.name": "redis:6379",
+    "autogatus.check.three.exec": "echo three",
+    "autogatus.check.three.name": "a?b",
+}
+
+
+def test_unproven_key_skipped(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="autogatus")
+    chk = FakeContainer("hw-keys", labels=UNPROVEN)
+    rig = Rig(tmp_path, [chk, FakeContainer(NEIGHBOUR)])
+    for n in range(2):
+        cycle = rig.tick()
+        # Not written, never pushed, never run.
+        assert cycle.ext("café") is None and cycle.ext("a?b") is None
+        for key in cycle.pushed_keys():
+            assert "é" not in key and "?" not in key, key
+        # The proven sibling and the neighbour are untouched. A check is pushed
+        # on the cycles it runs, the first one here.
+        assert cycle.ext("redis:6379") is not None
+        assert len(cycle.pushes_for(_gatus_key("hw-keys", "redis:6379"))) == (1 if n == 0 else 0)
+        _assert_rest_intact_no_tier1(cycle, "hw-keys")
+    ran = " ".join(str(call) for call in chk.exec_calls)
+    assert "two" in ran and "one" not in ran and "three" not in ran
+    # One WARN each across both cycles, naming the container, the endpoint and
+    # the characters no vector proves.
+    (cafe,) = _skip_lines(caplog, "hw-keys/café")
+    assert "hw-keys" in cafe and "'é'" in cafe
+    (query,) = _skip_lines(caplog, "hw-keys/a?b")
+    assert "'?'" in query
+
+
+def _assert_rest_intact_no_tier1(cycle, bad_name):
+    for name in (bad_name, NEIGHBOUR):
+        assert cycle.ext(name) is not None, f"{name} lost its liveness endpoint"
+        assert cycle.pushes_for(_gatus_key(name, name)), f"{name} was not pushed"
+
+
+class _Resp:
+    def __init__(self, status):
+        self.status_code = status
+        self.text = ""
+
+
+class _Session:
+    def __init__(self):
+        self.status = 404
+
+    def post(self, url, params=None, headers=None, timeout=None):
+        return _Resp(self.status)
+
+
+def _late_404_lines(caplog, key):
+    prefix = f"push {key} -> HTTP 404"
+    return [m for m in _messages(caplog, logging.WARNING) if m.startswith(prefix)]
+
+
+def test_404_warns_after_window(tmp_path, caplog):
+    caplog.set_level(logging.DEBUG, logger="autogatus")
+    now = [1000.0]
+    pusher = GatusPusher("http://gatus:8080", "tok", clock=lambda: now[0])
+    session = _Session()
+    pusher._session = session
+    rig = Rig(tmp_path, [FakeContainer("hw-404")])
+    assert rig.monitor is not None
+    rig.monitor.pusher = pusher
+    key = _gatus_key("hw-404", "hw-404")
+
+    def tick_at(t):
+        now[0] = t
+        caplog.clear()
+        rig.tick()
+
+    tick_at(1000.0)  # written now: a 404 is "not registered yet", at DEBUG
+    assert not _late_404_lines(caplog, key)
+    assert any("not registered yet" in r.getMessage() for r in caplog.records)
+    tick_at(1060.0)  # exactly 60 s: still inside the window
+    assert not _late_404_lines(caplog, key)
+    tick_at(1061.0)  # past two Gatus config checks: WARN
+    assert len(_late_404_lines(caplog, key)) == 1
+    tick_at(1090.0)  # once per key
+    assert not _late_404_lines(caplog, key)
+    session.status = 200
+    tick_at(1100.0)  # a push succeeds, which re-arms the WARN
+    session.status = 404
+    tick_at(1110.0)
+    assert len(_late_404_lines(caplog, key)) == 1
+
+    # A key the file does not hold yet (its write failed) is not late.
+    rig.client.fleet.append(FakeContainer("hw-late"))
+    late = _gatus_key("hw-late", "hw-late")
+    rig.writer.write_error = OSError("disk full")
+    tick_at(1120.0)
+    tick_at(1200.0)
+    assert not _late_404_lines(caplog, late)
+    rig.writer.write_error = None
+    tick_at(1210.0)  # now written
+    assert not _late_404_lines(caplog, late)
+    tick_at(1271.0)
+    assert len(_late_404_lines(caplog, late)) == 1
+
+
+# --- C11: no two endpoints share a Gatus key, across both tiers ---------------
+
+
+def _collision_lines(caplog):
+    return [m for m in _messages(caplog, logging.WARNING) if "is already used by" in m]
+
+
+def _all_keys(cycle):
+    return [_gatus_key(e.get("group", ""), e["name"]) for e in cycle.endpoints + cycle.external]
+
+
+def _route_case_only():
+    labels = {
+        "gatus.enable": "true",
+        "gatus.Api.url": "http://svc:80/upper",
+        "gatus.api.url": "http://svc:80/lower",
+    }
+    fleet = [FakeContainer("web", labels=labels)]
+    want = "skipped web/api on web: Gatus key web_api is already used by web/Api on web"
+    return fleet, want, "web_api"
+
+
+def _route_across_tiers():
+    labels = {"gatus.enable": "true", "gatus.whoami.url": "http://whoami:80/"}
+    fleet = [FakeContainer("whoami", labels=labels)]
+    want = (
+        "skipped whoami/whoami on whoami: Gatus key whoami_whoami is already used by "
+        "whoami/whoami on whoami"
+    )
+    return fleet, want, "whoami_whoami"
+
+
+def _route_sanitize_alike():
+    fleet = [FakeContainer("foo_bar"), FakeContainer("foo-bar")]
+    want = (
+        "skipped foo_bar/foo_bar on foo_bar: Gatus key foo-bar_foo-bar is already used by "
+        "foo-bar/foo-bar on foo-bar"
+    )
+    return fleet, want, "foo-bar_foo-bar"
+
+
+def _route_shared_id_and_group():
+    labels = {"gatus.enable": "true", "gatus.web.url": "http://x:80/", "gatus.web.group": "shared"}
+    fleet = [FakeContainer("a2", labels=labels), FakeContainer("a1", labels=labels)]
+    want = "skipped shared/web on a2: Gatus key shared_web is already used by shared/web on a1"
+    return fleet, want, "shared_web"
+
+
+def _route_check_over_later_liveness():
+    # The lower container name wins before the liveness-first rule applies.
+    labels = {
+        "autogatus.check.c.exec": "true",
+        "autogatus.check.c.name": "beta",
+        "autogatus.check.c.group": "beta",
+    }
+    fleet = [FakeContainer("beta"), FakeContainer("alpha", labels=labels)]
+    want = "skipped beta/beta on beta: Gatus key beta_beta is already used by beta/beta on alpha"
+    return fleet, want, "beta_beta"
+
+
+def _route_liveness_over_own_check():
+    labels = {
+        "autogatus.check.c.exec": "true",
+        "autogatus.check.c.name": "solo",
+    }
+    fleet = [FakeContainer("solo", labels=labels)]
+    want = "skipped solo/solo on solo: Gatus key solo_solo is already used by solo/solo on solo"
+    return fleet, want, "solo_solo"
+
+
+ROUTES = {
+    "case_only": _route_case_only,
+    "across_tiers": _route_across_tiers,
+    "sanitize_alike": _route_sanitize_alike,
+    "shared_id_and_group": _route_shared_id_and_group,
+    "check_over_later_liveness": _route_check_over_later_liveness,
+    "liveness_over_own_check": _route_liveness_over_own_check,
+}
+
+
+@pytest.mark.parametrize("route", sorted(ROUTES))
+def test_collision_routes(tmp_path, caplog, route):
+    caplog.set_level(logging.INFO, logger="autogatus")
+    fleet, want, key = ROUTES[route]()
+    rig = Rig(tmp_path, [*fleet, FakeContainer(NEIGHBOUR)])
+    for n in range(2):
+        cycle = rig.tick()
+        keys = _all_keys(cycle)
+        assert len(keys) == len(set(keys)), keys
+        assert keys.count(key) == 1
+        # The key is pushed once on the first cycle (a check survivor runs then
+        # and not again inside its interval), at most once a cycle, and never
+        # to a tier-1 survivor.
+        tier1_keys = {_gatus_key(e["group"], e["name"]) for e in cycle.endpoints}
+        pushes = len(cycle.pushes_for(key))
+        if key in tier1_keys:
+            assert pushes == 0
+        else:
+            assert pushes == 1 if n == 0 else pushes <= 1
+        assert cycle.pushes_for(_gatus_key(NEIGHBOUR, NEIGHBOUR))
+    assert _collision_lines(caplog) == [want]
+
+
+def test_collision_survivor_details(tmp_path):
+    # Case only: the lower gatus.<id> ("Api" sorts before "api") keeps its url.
+    fleet, _, _ = _route_case_only()
+    cycle = Rig(tmp_path / "case", fleet).tick()
+    assert [e["url"] for e in cycle.endpoints] == ["http://svc:80/upper"]
+    # Across tiers: the tier-1 endpoint stays and the liveness endpoint goes.
+    fleet, _, _ = _route_across_tiers()
+    cycle = Rig(tmp_path / "tiers", fleet).tick()
+    assert cycle.tier1("whoami") is not None and cycle.ext("whoami") is None
+    # A collision that ends warns again if it comes back.
+    labels = {"gatus.enable": "true", "gatus.whoami.url": "http://whoami:80/"}
+    target = FakeContainer("whoami", labels=labels)
+    rig = Rig(tmp_path / "again", [target])
+    rig.tick()
+    target.labels = {}
+    assert rig.tick().ext("whoami") is not None
+    target.labels = labels
+    assert rig.tick().ext("whoami") is None

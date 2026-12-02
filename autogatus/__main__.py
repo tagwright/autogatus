@@ -296,12 +296,19 @@ def _tick(client, writer: Writer, monitor) -> None:
     try:
         # One listing per cycle, shared by both tiers.
         containers = list_containers(client)
+        # The Gatus keys the tier-1 endpoints hold, which every auto endpoint
+        # yields to (C11).
+        claims: dict = {}
         endpoints = gather_endpoints(
-            client, default_group=DEFAULT_GROUP, allowlist=allowlist, containers=containers
+            client,
+            default_group=DEFAULT_GROUP,
+            allowlist=allowlist,
+            containers=containers,
+            claims=claims,
         )
         declarations, verdicts = ([], [])
         if monitor is not None:
-            monitor.offer_listing(containers)
+            monitor.offer_listing(containers, claimed=claims)
             declarations, verdicts = monitor.reconcile(allowlist=allowlist)
     except DockerListError as e:
         logger.warning("docker listing failed (%s); keeping last config this cycle", e)
@@ -328,6 +335,10 @@ def _tick(client, writer: Writer, monitor) -> None:
     status = ", config write FAILED" if write_failed else ", config written" if wrote else ""
 
     if monitor is not None:
+        # The file Gatus reads now holds these keys (unless the write failed,
+        # when it still holds the last ones), which times the 404 WARN (C10).
+        if not write_failed:
+            monitor.mark_written(declarations)
         pushed = monitor.push_all(verdicts)
         total = len(verdicts)
         failed = total - pushed

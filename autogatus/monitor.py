@@ -22,11 +22,14 @@ import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Any
 
 from .alerts import build_alerts, filter_alerts, parse_alerts
 from .checks import parse_container_checks, run_check
 from .collector import _uptime_seconds, collect_health
 from .duration import duration_notes, parse_duration_seconds
+from .gatuskey import CollisionNotes, KeyOwners, gatus_key, unproven_chars
 from .health import Thresholds, Verdict, evaluate
 from .offline import LIVE, NONE, PARKED, RAN, classify, drift_verdict, parked_verdict, ran_verdict
 from .reconcile import CONTAINED_LOG, list_containers
@@ -52,18 +55,38 @@ CPU_THRESHOLD_LABEL = "autogatus.cpu-threshold"
 SNOOZE_LABEL = "autogatus.snooze"
 
 _SAFE = re.compile(r"[^a-zA-Z0-9_-]+")
-# Gatus builds an endpoint key by sanitizing group and name (underscores and
-# other non [a-zA-Z0-9-] chars become hyphens) and joining with "_". We must
-# compute the push key identically or the push 404s.
-_KEYSAFE = re.compile(r"[^a-zA-Z0-9-]+")
+
+# The push key is Gatus's own key (gatuskey.gatus_key). The old name stays as an
+# alias of the one key function.
+_gatus_key = gatus_key
 
 
 def _safe(s: str) -> str:
     return _SAFE.sub("-", s).strip("-") or "unknown"
 
 
-def _gatus_key(group: str, name: str) -> str:
-    return f"{_KEYSAFE.sub('-', group)}_{_KEYSAFE.sub('-', name)}"
+@dataclass
+class _Candidate:
+    """One auto endpoint that Gatus would accept and autogatus can push to,
+    waiting on the collision pass. ``order`` is its place in the survivor rule
+    (C11): container name, then the liveness endpoint before checks, checks by
+    check id."""
+
+    container: Any
+    key: str
+    decl: dict
+    order: tuple
+    stack: str = ""
+    running: bool = False
+    oclass: str = NONE
+    chk: Any = None
+    run_secs: float = 0.0
+    frozen: bool = False
+    due: bool = False
+
+    @property
+    def ref(self) -> str:
+        return f"{self.decl.get('group', '')}/{self.decl.get('name', '')}"
 
 
 class ContainerMonitor:
@@ -119,32 +142,19 @@ class ContainerMonitor:
         # orphan processes in the target container). Warnings are deduped.
         self._check_inflight: dict = {}
         self._warned_inflight: set[str] = set()
-        # Deduped warnings for two distinct group/name inputs that sanitize to the
-        # same Gatus key and would overwrite each other.
-        self._warned_collisions: set[str] = set()
-        # The cycle's shared container listing, set by offer_listing.
+        # Auto endpoints that lose a Gatus key to another endpoint (C11), warned
+        # once per (key, loser) while the collision lasts.
+        self._collisions = CollisionNotes()
+        # The cycle's shared container listing and the keys the tier-1 pass
+        # already holds, set by offer_listing.
         self._offered: list | None = None
+        self._claimed: dict | None = None
         # Auto endpoints Gatus would refuse, skipped with one WARN each while
         # the cause lasts.
         self._skips = SkipNotes()
 
     def _excluded(self, name: str) -> bool:
         return any(pat and pat in name for pat in self.excludes)
-
-    def _note_key(self, key_sources: dict, key: str, group: str, name: str) -> None:
-        """Record a key's source and warn (once) if a different group/name already
-        maps to the same sanitized key, since Gatus would silently overwrite one."""
-        prior = key_sources.get(key)
-        if prior is None:
-            key_sources[key] = (group, name)
-        elif prior != (group, name) and key not in self._warned_collisions:
-            logger.warning(
-                "key collision: %s and %s both map to %s, one overwrites the other in Gatus",
-                prior,
-                (group, name),
-                key,
-            )
-            self._warned_collisions.add(key)
 
     @staticmethod
     def _contained(container, err: Exception) -> None:
@@ -159,6 +169,23 @@ class ContainerMonitor:
             return False
         ref = f"{decl.get('group', '')}/{decl.get('name', '')}"
         self._skips.skip(container.name, ref, problem)
+        return True
+
+    def _skip_unproven(self, container, decl: dict, key: str) -> bool:
+        """True, with one WARN while the cause lasts, when no recorded Gatus
+        vector proves a push to ``key`` arrives (C10, B5-P10). The caller then
+        neither declares nor pushes it."""
+        bad = unproven_chars(key)
+        if not bad:
+            return False
+        shown = ", ".join(repr(c) for c in bad)
+        ref = f"{decl.get('group', '')}/{decl.get('name', '')}"
+        self._skips.skip(
+            container.name,
+            ref,
+            f"Gatus key {key!r} holds {shown}, which no recorded Gatus v5.36.0 push "
+            "proves reaches it, so it is never pushed",
+        )
         return True
 
     @staticmethod
@@ -284,24 +311,13 @@ class ContainerMonitor:
             alerts = build_alerts(self.default_alert_types, f"{name} ({stack})")
         return alerts
 
-    def _liveness(
-        self,
-        c,
-        stack,
-        health,
-        oclass,
-        allowlist,
-        now,
-        declarations,
-        push_verdicts,
-        declared_keys,
-        key_sources,
-    ) -> None:
-        """Declare one container's liveness endpoint and queue its verdict,
-        unless Gatus would refuse the declaration (C7), which is skipped."""
+    def _liveness_candidate(self, c, stack, running, oclass, allowlist) -> _Candidate | None:
+        """One container's liveness declaration, or None when Gatus would refuse
+        it (C7) or no vector proves its key (C10), which is skipped. Its verdict
+        waits on the collision pass and the stats read."""
         name = c.name
-        key = _gatus_key(stack, name)
-        decl = {
+        key = gatus_key(stack, name)
+        decl: dict = {
             "name": name,
             "group": stack,
             "token": self.token,
@@ -311,49 +327,56 @@ class ContainerMonitor:
             # Parked: still declared, so Gatus keeps the endpoint and its
             # history, but disabled (no heartbeat check) with no alerts, and
             # nothing is pushed, so the row holds its last result and pages
-            # nobody. The latch is not armed. The store shows why.
+            # nobody.
             decl["enabled"] = False
+        else:
+            # While snoozed, still push status but leave off the alerts block.
+            requested = [] if self._snoozed(c) else self._alerts_for(c)
+            alerts = (
+                filter_alerts(requested, allowlist, key) if allowlist is not None else requested
+            )
+            if alerts:
+                decl["alerts"] = alerts
+        if self._skip_invalid(c, decl) or self._skip_unproven(c, decl, key):
+            return None
+        return _Candidate(c, key, decl, (name, 0, ""), stack=stack, running=running, oclass=oclass)
+
+    def _liveness(self, cand: _Candidate, health, now, declarations, push_verdicts, declared_keys):
+        """Declare a liveness endpoint that kept its key and queue its verdict."""
+        c, key, stack, name = cand.container, cand.key, cand.stack, cand.container.name
+        if self._frozen(cand.oclass):
+            # The latch is not armed and nothing is pushed. The store shows why.
             self._prev_restart[name] = health.restart_count
-            if self._skip_invalid(c, decl):
-                return
-            declarations.append(decl)
+            declarations.append(cand.decl)
             declared_keys.add(key)
-            self._note_key(key_sources, key, stack, name)
             if self.store is not None:
                 self.store.update(key, stack, name, health, parked_verdict(), now)
             return
-        prev_restart = self._prev_restart.get(c.name)
+        prev_restart = self._prev_restart.get(name)
         verdict = evaluate(
             health,
             self._thresholds_for(c),
             prev_restart_count=prev_restart,
             headline_metric=self.headline_metric,
         )
-        verdict = self._apply_latch(c.name, health, prev_restart, verdict)
-        self._prev_restart[c.name] = health.restart_count
-        if oclass == LIVE:
+        verdict = self._apply_latch(name, health, prev_restart, verdict)
+        self._prev_restart[name] = health.restart_count
+        if cand.oclass == LIVE:
             verdict = drift_verdict(verdict, health.state)
-        elif oclass == RAN:
+        elif cand.oclass == RAN:
             verdict = ran_verdict(verdict)
-        # While snoozed, still push status but leave off the alerts block.
-        requested = [] if self._snoozed(c) else self._alerts_for(c)
-        alerts = filter_alerts(requested, allowlist, key) if allowlist is not None else requested
-        if alerts:
-            decl["alerts"] = alerts
-        if self._skip_invalid(c, decl):
-            return
-        declarations.append(decl)
+        declarations.append(cand.decl)
         declared_keys.add(key)
-        self._note_key(key_sources, key, stack, name)
         push_verdicts.append((key, verdict))
         if self.store is not None:
             self.store.update(key, stack, name, health, verdict, now)
 
-    def _check_meta(self, chk, c, classes, now) -> tuple | None:
-        """One check's key, derived heartbeat, whether it is due, and whether it
-        is frozen. The heartbeat is a multiple of the run interval, so one
-        skipped cycle does not false-alarm but a stopped check still goes down."""
-        key = _gatus_key(chk.group, chk.name)
+    def _check_candidate(self, chk, c, classes, allowlist) -> _Candidate | None:
+        """One check's declaration, run cadence and derived heartbeat, or None
+        when Gatus would refuse it (C7) or no vector proves its key (C10). The
+        heartbeat is a multiple of the run interval, so one skipped cycle does
+        not false-alarm but a stopped check still goes down."""
+        key = gatus_key(chk.group, chk.name)
         run_secs = parse_duration_seconds(
             chk.interval,
             float(self.resync_interval),
@@ -370,71 +393,54 @@ class ContainerMonitor:
         if self._skip_invalid(c, base):
             return None  # never run, declared or pushed
         frozen = self._frozen(classes.get(c.name, NONE))
-        if frozen:
-            # A parked container's checks never run (an exec into a created
-            # container fails and a dial would only report the stop). Its
-            # last-run time is dropped rather than advanced, so each check is
-            # due on the first cycle after the container stops being parked.
-            self._check_last_run.pop(key, None)
-            due = False
-        else:
-            due = (now - self._check_last_run.get(key, 0.0)) >= run_secs
-        return chk, c, key, heartbeat, due, frozen
-
-    def _declare_check(
-        self,
-        chk,
-        c,
-        key,
-        heartbeat,
-        due,
-        frozen,
-        allowlist,
-        now,
-        declarations,
-        push_verdicts,
-        declared_keys,
-        key_sources,
-    ) -> None:
-        """Declare one check and queue its verdict if it ran this cycle, unless
-        Gatus would refuse the declaration (C7), which is skipped."""
-        decl = {
-            "name": chk.name,
-            "group": chk.group,
-            "token": self.token,
-            "heartbeat": {"interval": heartbeat},
-        }
+        decl: dict = {**base, "heartbeat": {"interval": heartbeat}}
         if frozen:
             decl["enabled"] = False
-            if self._skip_invalid(c, decl):
-                return
-            declarations.append(decl)
-            declared_keys.add(key)
-            self._note_key(key_sources, key, chk.group, chk.name)
+        else:
+            requested = [] if self._snoozed(c) else (chk.alerts or [])
+            alerts = (
+                filter_alerts(requested, allowlist, key) if allowlist is not None else requested
+            )
+            if alerts:
+                decl["alerts"] = alerts
+        if self._skip_invalid(c, decl) or self._skip_unproven(c, decl, key):
+            return None
+        return _Candidate(
+            c, key, decl, (c.name, 1, chk.id), chk=chk, run_secs=run_secs, frozen=frozen
+        )
+
+    def _declare_check(self, cand: _Candidate, now, declarations, push_verdicts, declared_keys):
+        """Declare a check that kept its key and queue its verdict if it ran
+        this cycle. Between runs the last verdict keeps it in the store."""
+        chk, key = cand.chk, cand.key
+        declarations.append(cand.decl)
+        declared_keys.add(key)
+        if cand.frozen:
             if self.store is not None:
                 self.store.update(key, chk.group, chk.name, None, parked_verdict(), now)
             return
-        requested = [] if self._snoozed(c) else (chk.alerts or [])
-        alerts = filter_alerts(requested, allowlist, key) if allowlist is not None else requested
-        if alerts:
-            decl["alerts"] = alerts
-        if self._skip_invalid(c, decl):
-            return
-        declarations.append(decl)
-        declared_keys.add(key)
-        self._note_key(key_sources, key, chk.group, chk.name)
         verdict = self._check_last_verdict.get(key)
-        if due and verdict is not None:
+        if cand.due and verdict is not None:
             push_verdicts.append((key, verdict))
         if self.store is not None and verdict is not None:
             self.store.update(key, chk.group, chk.name, None, verdict, now)
 
-    def offer_listing(self, containers) -> None:
+    def offer_listing(self, containers, claimed: dict | None = None) -> None:
         """Hand the monitor the cycle's one container listing
         (``reconcile.list_containers``), which the next ``reconcile`` consumes
-        instead of listing again. A separate call keeps ``reconcile``'s signature
-        what its callers and subclasses use."""
+        instead of listing again, and the Gatus keys the tier-1 endpoints hold
+        (``gather_endpoints``' ``claims``), which every auto endpoint yields to
+        (C11). A separate call keeps ``reconcile``'s signature what its callers
+        and subclasses use."""
         self._offered = containers
+        self._claimed = claimed
+
+    def mark_written(self, declarations) -> None:
+        """Tell the pusher which keys the file Gatus reads now holds, so a 404
+        that outlives Gatus's reload is a WARN, not a DEBUG (C10)."""
+        mark = getattr(self.pusher, "mark_written", None)
+        if mark is not None:
+            mark({gatus_key(d.get("group", ""), d.get("name", "")) for d in declarations})
 
     def reconcile(self, allowlist=None):
         """Return ``(declarations, verdicts)``.
@@ -446,19 +452,24 @@ class ContainerMonitor:
         ``DockerListError`` if the daemon cannot be listed, so the caller keeps
         the last-good config instead of writing an empty one. Uses the listing
         ``offer_listing`` handed over, else lists here.
+
+        No two endpoints in the result share a Gatus key, and none shares one
+        with a tier-1 endpoint ``offer_listing`` named (C11): the loser is
+        skipped with one WARN, before its stats are read or its check runs.
         """
         containers, self._offered = self._offered, None
+        claimed, self._claimed = self._claimed, None
         if containers is None:
             containers = list_containers(self.client)
 
         present = {c.name for c in containers}
         now = time.time()
-        declarations = []
-        push_verdicts = []
+        declarations: list = []
+        push_verdicts: list = []
         declared_keys: set[str] = set()
-        key_sources: dict[str, tuple] = {}
 
         self._skips.begin()
+        self._collisions.begin()
 
         # The autogatus.offline class of every container, read fresh each cycle
         # from the label and Docker's own state. Nothing about it is remembered.
@@ -473,9 +484,10 @@ class ContainerMonitor:
                 self._contained(c, e)
         containers = [c for c in containers if c.name in classes]
 
+        candidates: list[_Candidate] = []
+
         # --- Liveness: every non-excluded container that has not opted out ---
         # Eligibility is cheap (labels/status); do it sequentially.
-        worklist = []
         for c in containers:
             try:
                 if self._excluded(c.name) or self._monitor_disabled(c):
@@ -485,42 +497,11 @@ class ContainerMonitor:
                     self._seen_running.add(c.name)
                 if not self._eligible(c, classes[c.name]):
                     continue  # undeclared and never observed running -> one-shot, skip
-                worklist.append((c, running, self._stack_for(c)))
-            except Exception as e:
-                self._contained(c, e)
-
-        # Stats collection is the slow part (one daemon call per container), so
-        # fan it out across a thread pool. Each call is an independent request.
-        def _collect(item):
-            c, running, stack = item
-            try:
-                return c, stack, collect_health(c, stack, with_stats=running), None
-            except Exception as e:
-                return c, stack, None, e
-
-        healths = []
-        if worklist:
-            workers = min(self.max_workers, len(worklist))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                healths = list(pool.map(_collect, worklist))
-
-        for c, stack, health, err in healths:
-            if err is not None:
-                self._contained(c, err)
-                continue
-            try:
-                self._liveness(
-                    c,
-                    stack,
-                    health,
-                    classes[c.name],
-                    allowlist,
-                    now,
-                    declarations,
-                    push_verdicts,
-                    declared_keys,
-                    key_sources,
+                cand = self._liveness_candidate(
+                    c, self._stack_for(c), running, classes[c.name], allowlist
                 )
+                if cand is not None:
+                    candidates.append(cand)
             except Exception as e:
                 self._contained(c, e)
 
@@ -556,25 +537,70 @@ class ContainerMonitor:
             )
             self._warned_exec_disabled = True
 
-        # Decide each check's key, run cadence, and derived heartbeat. The
-        # heartbeat is a multiple of the run interval, so one skipped cycle does
-        # not false-alarm but a stopped check still goes down.
-        meta = []
         for chk, c in check_items:
             try:
-                item = self._check_meta(chk, c, classes, now)
+                cand = self._check_candidate(chk, c, classes, allowlist)
             except Exception as e:
                 self._contained(c, e)
                 continue
-            if item is not None:
-                meta.append(item)
+            if cand is not None:
+                candidates.append(cand)
 
+        # --- Collisions (C11): one endpoint per Gatus key across both tiers. A
+        # tier-1 endpoint keeps its key, then the lower container name, then the
+        # liveness endpoint before checks, checks by id. A loser is skipped
+        # before it costs a stats read or a check run, so it can never write
+        # over the survivor's check state, which is keyed by the Gatus key. ---
+        # The claims go in survivor order, and the survivors then keep the
+        # listing order, so the push order is what it was.
+        owners = KeyOwners(self._collisions, claimed)
+        kept = {
+            id(cand)
+            for cand in sorted(candidates, key=lambda x: x.order)
+            if owners.claim(cand.key, cand.ref, cand.container.name)
+        }
+        live = [cand for cand in candidates if cand.chk is None and id(cand) in kept]
+        kept_checks = [cand for cand in candidates if cand.chk is not None and id(cand) in kept]
+
+        # Stats collection is the slow part (one daemon call per container), so
+        # fan it out across a thread pool. Each call is an independent request.
+        def _collect(cand):
+            try:
+                health = collect_health(cand.container, cand.stack, with_stats=cand.running)
+                return cand, health, None
+            except Exception as e:
+                return cand, None, e
+
+        healths = []
+        if live:
+            workers = min(self.max_workers, len(live))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                healths = list(pool.map(_collect, live))
+
+        for cand, health, err in healths:
+            if err is not None:
+                self._contained(cand.container, err)
+                continue
+            try:
+                self._liveness(cand, health, now, declarations, push_verdicts, declared_keys)
+            except Exception as e:
+                self._contained(cand.container, e)
+
+        # Decide which checks are due. A parked container's checks never run (an
+        # exec into a created container fails and a dial would only report the
+        # stop). Its last-run time is dropped rather than advanced, so each check
+        # is due on the first cycle after the container stops being parked.
         # Run the due checks concurrently, but skip any whose previous run is
         # still wedged (its exec thread has not returned), so a hung command does
         # not stack orphan processes in the target container.
         to_run = []
-        for chk, c, key, _hb, due, _is_frozen in meta:
-            if not due:
+        for cand in kept_checks:
+            key = cand.key
+            if cand.frozen:
+                self._check_last_run.pop(key, None)
+                continue
+            cand.due = (now - self._check_last_run.get(key, 0.0)) >= cand.run_secs
+            if not cand.due:
                 continue
             prev = self._check_inflight.get(key)
             if prev is not None and prev.is_alive():
@@ -585,7 +611,7 @@ class ContainerMonitor:
                     self._warned_inflight.add(key)
                 continue
             self._warned_inflight.discard(key)
-            to_run.append((chk, c, key))
+            to_run.append((cand.chk, cand.container, key))
 
         def _run(item):
             chk, c, key = item
@@ -605,30 +631,18 @@ class ContainerMonitor:
                 self._check_last_run[key] = now
                 self._check_last_verdict[key] = verdict
 
-        # Declare every check; push only the ones that ran this cycle. Between
-        # runs the last verdict keeps the endpoint alive in the store.
-        for chk, _c, key, heartbeat, due, frozen in meta:
+        # Declare every check that kept its key; push only the ones that ran
+        # this cycle.
+        for cand in kept_checks:
             try:
-                self._declare_check(
-                    chk,
-                    _c,
-                    key,
-                    heartbeat,
-                    due,
-                    frozen,
-                    allowlist,
-                    now,
-                    declarations,
-                    push_verdicts,
-                    declared_keys,
-                    key_sources,
-                )
+                self._declare_check(cand, now, declarations, push_verdicts, declared_keys)
             except Exception as e:
-                self._contained(_c, e)
+                self._contained(cand.container, e)
 
         if self.store is not None:
             self.store.prune(declared_keys)
         self._skips.end()
+        self._collisions.end()
         duration_notes.prune(present)
 
         # Forget containers and checks that no longer exist.
@@ -640,7 +654,6 @@ class ContainerMonitor:
             k: v for k, v in self._check_last_verdict.items() if k in declared_keys
         }
         self._warned_inflight &= declared_keys
-        self._warned_collisions &= declared_keys
         return declarations, push_verdicts
 
     def push_all(self, verdicts) -> int:

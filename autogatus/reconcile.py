@@ -7,6 +7,7 @@ import os
 import tempfile
 
 from .alerts import filter_alerts
+from .gatuskey import CollisionNotes, KeyOwners, gatus_key
 from .labels import parse_container_endpoints
 from .offline import (
     BAD_VALUE_LOG,
@@ -110,6 +111,8 @@ class OfflineNotes:
 offline_notes = OfflineNotes()
 # The tier-1 endpoints skipped as invalid, warned once each while the cause lasts.
 tier1_skips = SkipNotes()
+# The tier-1 endpoints that lost their Gatus key to another tier-1 endpoint (C11).
+tier1_collisions = CollisionNotes()
 
 
 def list_containers(client) -> list:
@@ -122,7 +125,11 @@ def list_containers(client) -> list:
 
 
 def gather_endpoints(
-    client, default_group: str = "", allowlist=None, containers: list | None = None
+    client,
+    default_group: str = "",
+    allowlist=None,
+    containers: list | None = None,
+    claims: dict | None = None,
 ) -> list:
     """Compile endpoints from every gatus-enabled container that still exists.
 
@@ -139,19 +146,35 @@ def gather_endpoints(
     nobody. Raises ``DockerListError`` if the daemon cannot be listed, so the
     caller can keep the last config. ``containers`` is a listing the caller already
     took (``list_containers``), so one cycle lists once. With None it lists here.
+
+    No two returned endpoints share a Gatus key (C11). Containers are taken in
+    name order and each one's endpoints in ``gatus.<id>`` order, so the lower
+    container name keeps a key, then the lower id. A loser is skipped with one
+    WARN. ``claims``, when given, is filled with every key the result holds, as
+    ``{key: (<group>/<name>, container)}``, for the auto endpoints to yield to.
     """
     if containers is None:
         containers = list_containers(client)
     endpoints = []
+    owners = KeyOwners(tier1_collisions)
     tier1_skips.begin()
-    for container in containers:
+    tier1_collisions.begin()
+    for container in sorted(containers, key=lambda c: str(getattr(c, "name", ""))):
         name = getattr(container, "name", "?")
         try:
-            endpoints.extend(_container_endpoints(container, default_group, allowlist))
+            found = _container_endpoints(container, default_group, allowlist)
         except Exception as e:  # one container's error never stops the others (C6)
             logger.warning(CONTAINED_LOG, name, type(e).__name__, e)
+            continue
+        for ep in found:
+            ref = f"{ep['group']}/{ep['name']}"
+            if owners.claim(gatus_key(ep["group"], ep["name"]), ref, name):
+                endpoints.append(ep)
     tier1_skips.end()
+    tier1_collisions.end()
     offline_notes.prune(containers)
+    if claims is not None:
+        claims.update(owners.owners)
     return endpoints
 
 

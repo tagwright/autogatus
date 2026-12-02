@@ -3,18 +3,42 @@
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Callable, Iterable
 
 import requests
 
 logger = logging.getLogger("autogatus")
 
+# Gatus checks its config about every 30 s, so a key that has been in the
+# written file for two checks and still 404s is not "not loaded yet" (C10).
+REGISTER_WINDOW = 60.0
+
 
 class GatusPusher:
-    def __init__(self, base_url: str, token: str, timeout: float = 15.0):
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        timeout: float = 15.0,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
         self._session = requests.Session()
+        self._clock = clock
+        # key -> when it was first seen in the written file, and the keys whose
+        # late 404 has been warned since their last successful push.
+        self._written: dict[str, float] = {}
+        self._warned_404: set[str] = set()
+
+    def mark_written(self, keys: Iterable[str]) -> None:
+        """Record the keys the generated file now holds. A key keeps the time
+        it first appeared, and a key no longer in the file is forgotten."""
+        now = self._clock()
+        self._written = {k: self._written.get(k, now) for k in keys}
+        self._warned_404 &= set(self._written)
 
     def push(self, key: str, success: bool, error: str = "", duration=None) -> bool:
         """POST one status. ``key`` is the external endpoint key (group_name).
@@ -22,7 +46,9 @@ class GatusPusher:
         Gatus takes ``duration`` as a Go duration; we send it in milliseconds
         (e.g. ``42ms``) so a percentage headline reads as "42" on the graph.
         A 404 means Gatus has not loaded the declaration yet (freshly added
-        container); the caller simply retries next cycle.
+        container); the caller simply retries next cycle. Once the key has been
+        in the written file for more than ``REGISTER_WINDOW`` seconds, a 404 is
+        a WARN instead, once per key until a push to it succeeds (C10).
         """
         params = {"success": "true" if success else "false"}
         if error:
@@ -41,8 +67,21 @@ class GatusPusher:
             logger.warning("push failed for %s: %s", key, e)
             return False
         if resp.status_code == 200:
+            self._warned_404.discard(key)
             return True
         if resp.status_code == 404:
+            since = self._written.get(key)
+            if since is not None and self._clock() - since > REGISTER_WINDOW:
+                if key not in self._warned_404:
+                    logger.warning(
+                        "push %s -> HTTP 404 %.0fs after it was written: Gatus has not "
+                        "loaded this endpoint (an invalid config it refused, or a key "
+                        "mismatch), so its results are not recorded",
+                        key,
+                        self._clock() - since,
+                    )
+                    self._warned_404.add(key)
+                return False
             logger.debug("endpoint %s not registered yet (will retry)", key)
             return False
         logger.warning("push %s -> HTTP %s: %s", key, resp.status_code, resp.text[:120])

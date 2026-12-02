@@ -4,12 +4,15 @@ key-collision detection."""
 
 import threading
 
+import yaml
+
 from autogatus import __main__ as agmain
 from autogatus import alerts as alerts_mod
 from autogatus.alerts import filter_alerts, parse_alerts
 from autogatus.checks import parse_container_checks
 from autogatus.health import Thresholds
 from autogatus.monitor import ContainerMonitor, _gatus_key
+from autogatus.render import render
 
 
 class FakeContainer:
@@ -179,5 +182,13 @@ def test_key_collision_warns(caplog):
     c2 = FakeContainer("foo-bar")
     m = _monitor(FakeClient([c1, c2]))
     with caplog.at_level("WARNING"):
-        m.reconcile()
-    assert any("key collision" in r.getMessage() for r in caplog.records)
+        declarations, _ = m.reconcile()
+    # C11: the lower container name keeps the key, the other is skipped.
+    assert any(
+        r.getMessage() == "skipped foo_bar/foo_bar on foo_bar: Gatus key foo-bar_foo-bar "
+        "is already used by foo-bar/foo-bar on foo-bar"
+        for r in caplog.records
+    )
+    parsed = yaml.safe_load(render([], declarations))["external-endpoints"]
+    keys = [_gatus_key(d["group"], d["name"]) for d in parsed]
+    assert keys.count("foo-bar_foo-bar") == 1

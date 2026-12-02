@@ -1,0 +1,633 @@
+{
+ "gatus_image": "ghcr.io/twin/gatus:v5.36.0",
+ "image_id": "sha256:d22329045db2029aa4d150b444893d8ecf4e5ed05ea1766cf41b800240949926",
+ "repo_digests": [
+  "ghcr.io/twin/gatus@sha256:c5f210d095fa78e6efaa20ffeb14803f2ba4f10615e16a6d12087697149617f0"
+ ],
+ "pusher_image": "autogatus:latest",
+ "pusher_image_id": "sha256:7be9f2d0132584b8c78f0c2056d9f0f694d03990b4d75ad26d918f222b090ddc",
+ "pusher_python": "3.12.14",
+ "pusher_requests": "2.34.2",
+ "pusher_urllib3": "2.8.0",
+ "push_base": "http://gatus:8080",
+ "recorded_at": "2026-12-02T16:35:09Z",
+ "recorder": "tests/vectors/record_gatus_keys.py",
+ "vectors": [
+  {
+   "group": "k000",
+   "name": "web",
+   "gatus_key": "k000_web",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k000_web/external?success=true",
+   "request_target": "/api/v1/endpoints/k000_web/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k001",
+   "name": "MyApp",
+   "gatus_key": "k001_myapp",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k001_myapp/external?success=true",
+   "request_target": "/api/v1/endpoints/k001_myapp/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k002",
+   "name": "a..b",
+   "gatus_key": "k002_a--b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k002_a--b/external?success=true",
+   "request_target": "/api/v1/endpoints/k002_a--b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k003",
+   "name": "a._b",
+   "gatus_key": "k003_a--b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k003_a--b/external?success=true",
+   "request_target": "/api/v1/endpoints/k003_a--b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k004",
+   "name": "redis:6379",
+   "gatus_key": "k004_redis:6379",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k004_redis:6379/external?success=true",
+   "request_target": "/api/v1/endpoints/k004_redis:6379/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k005",
+   "name": "db (primary)",
+   "gatus_key": "k005_db-(primary)",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k005_db-(primary)/external?success=true",
+   "request_target": "/api/v1/endpoints/k005_db-(primary)/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k006",
+   "name": "café",
+   "gatus_key": "k006_café",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k006_caf%C3%A9/external?success=true",
+   "request_target": "/api/v1/endpoints/k006_caf%C3%A9/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k007",
+   "name": "İstanbul",
+   "gatus_key": "k007_istanbul",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k007_istanbul/external?success=true",
+   "request_target": "/api/v1/endpoints/k007_istanbul/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k008",
+   "name": "x/y",
+   "gatus_key": "k008_x-y",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k008_x-y/external?success=true",
+   "request_target": "/api/v1/endpoints/k008_x-y/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k009",
+   "name": "a&b",
+   "gatus_key": "k009_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k009_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k009_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k010",
+   "name": "a+b",
+   "gatus_key": "k010_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k010_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k010_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k011",
+   "name": "a#b",
+   "gatus_key": "k011_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k011_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k011_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k012",
+   "name": "a,b",
+   "gatus_key": "k012_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k012_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k012_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k013",
+   "name": " lead",
+   "gatus_key": "k013_lead",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k013_lead/external?success=true",
+   "request_target": "/api/v1/endpoints/k013_lead/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k014",
+   "name": "trail ",
+   "gatus_key": "k014_trail",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k014_trail/external?success=true",
+   "request_target": "/api/v1/endpoints/k014_trail/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k015",
+   "name": "a\tb",
+   "gatus_key": "k015_a\tb",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k015_a%09b/external?success=true",
+   "request_target": "/api/v1/endpoints/k015_a%09b/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k016",
+   "name": "100%",
+   "gatus_key": "k016_100%",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k016_100%25/external?success=true",
+   "request_target": "/api/v1/endpoints/k016_100%25/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k017",
+   "name": "a?b",
+   "gatus_key": "k017_a?b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k017_a?b/external&success=true",
+   "request_target": "/api/v1/endpoints/k017_a?b/external&success=true",
+   "status": 404
+  },
+  {
+   "group": "k018",
+   "name": "a;b",
+   "gatus_key": "k018_a;b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k018_a;b/external?success=true",
+   "request_target": "/api/v1/endpoints/k018_a;b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k019",
+   "name": "a=b",
+   "gatus_key": "k019_a=b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k019_a=b/external?success=true",
+   "request_target": "/api/v1/endpoints/k019_a=b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k020",
+   "name": "a!b",
+   "gatus_key": "k020_a!b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k020_a!b/external?success=true",
+   "request_target": "/api/v1/endpoints/k020_a!b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k022",
+   "name": "a$b",
+   "gatus_key": "k022_a$b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k022_a$b/external?success=true",
+   "request_target": "/api/v1/endpoints/k022_a$b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k023",
+   "name": "a%b",
+   "gatus_key": "k023_a%b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k023_a%25b/external?success=true",
+   "request_target": "/api/v1/endpoints/k023_a%25b/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k025",
+   "name": "a'b",
+   "gatus_key": "k025_a'b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k025_a'b/external?success=true",
+   "request_target": "/api/v1/endpoints/k025_a'b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k026",
+   "name": "a(b",
+   "gatus_key": "k026_a(b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k026_a(b/external?success=true",
+   "request_target": "/api/v1/endpoints/k026_a(b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k027",
+   "name": "a)b",
+   "gatus_key": "k027_a)b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k027_a)b/external?success=true",
+   "request_target": "/api/v1/endpoints/k027_a)b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k028",
+   "name": "a*b",
+   "gatus_key": "k028_a*b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k028_a*b/external?success=true",
+   "request_target": "/api/v1/endpoints/k028_a*b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k031",
+   "name": "a-b",
+   "gatus_key": "k031_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k031_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k031_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k032",
+   "name": "a.b",
+   "gatus_key": "k032_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k032_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k032_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k033",
+   "name": "a/b",
+   "gatus_key": "k033_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k033_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k033_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k034",
+   "name": "a:b",
+   "gatus_key": "k034_a:b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k034_a:b/external?success=true",
+   "request_target": "/api/v1/endpoints/k034_a:b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k036",
+   "name": "a<b",
+   "gatus_key": "k036_a<b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k036_a%3Cb/external?success=true",
+   "request_target": "/api/v1/endpoints/k036_a%3Cb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k038",
+   "name": "a>b",
+   "gatus_key": "k038_a>b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k038_a%3Eb/external?success=true",
+   "request_target": "/api/v1/endpoints/k038_a%3Eb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k040",
+   "name": "a@b",
+   "gatus_key": "k040_a@b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k040_a@b/external?success=true",
+   "request_target": "/api/v1/endpoints/k040_a@b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k041",
+   "name": "a[b",
+   "gatus_key": "k041_a[b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k041_a%5Bb/external?success=true",
+   "request_target": "/api/v1/endpoints/k041_a%5Bb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k042",
+   "name": "a]b",
+   "gatus_key": "k042_a]b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k042_a%5Db/external?success=true",
+   "request_target": "/api/v1/endpoints/k042_a%5Db/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k043",
+   "name": "a^b",
+   "gatus_key": "k043_a^b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k043_a%5Eb/external?success=true",
+   "request_target": "/api/v1/endpoints/k043_a%5Eb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k044",
+   "name": "a_b",
+   "gatus_key": "k044_a-b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k044_a-b/external?success=true",
+   "request_target": "/api/v1/endpoints/k044_a-b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k045",
+   "name": "a`b",
+   "gatus_key": "k045_a`b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k045_a%60b/external?success=true",
+   "request_target": "/api/v1/endpoints/k045_a%60b/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k046",
+   "name": "a{b",
+   "gatus_key": "k046_a{b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k046_a%7Bb/external?success=true",
+   "request_target": "/api/v1/endpoints/k046_a%7Bb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k047",
+   "name": "a|b",
+   "gatus_key": "k047_a|b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k047_a%7Cb/external?success=true",
+   "request_target": "/api/v1/endpoints/k047_a%7Cb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k048",
+   "name": "a}b",
+   "gatus_key": "k048_a}b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k048_a%7Db/external?success=true",
+   "request_target": "/api/v1/endpoints/k048_a%7Db/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k049",
+   "name": "a~b",
+   "gatus_key": "k049_a~b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k049_a~b/external?success=true",
+   "request_target": "/api/v1/endpoints/k049_a~b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k050",
+   "name": "abcdefghijklmnopqrstuvwxyz",
+   "gatus_key": "k050_abcdefghijklmnopqrstuvwxyz",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k050_abcdefghijklmnopqrstuvwxyz/external?success=true",
+   "request_target": "/api/v1/endpoints/k050_abcdefghijklmnopqrstuvwxyz/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k051",
+   "name": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+   "gatus_key": "k051_abcdefghijklmnopqrstuvwxyz",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k051_abcdefghijklmnopqrstuvwxyz/external?success=true",
+   "request_target": "/api/v1/endpoints/k051_abcdefghijklmnopqrstuvwxyz/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k052",
+   "name": "0123456789",
+   "gatus_key": "k052_0123456789",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k052_0123456789/external?success=true",
+   "request_target": "/api/v1/endpoints/k052_0123456789/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k054",
+   "name": "a--b",
+   "gatus_key": "k054_a--b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k054_a--b/external?success=true",
+   "request_target": "/api/v1/endpoints/k054_a--b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k055",
+   "name": "-lead-",
+   "gatus_key": "k055_-lead-",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k055_-lead-/external?success=true",
+   "request_target": "/api/v1/endpoints/k055_-lead-/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k056",
+   "name": "a  b",
+   "gatus_key": "k056_a--b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k056_a--b/external?success=true",
+   "request_target": "/api/v1/endpoints/k056_a--b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k057",
+   "name": "a__b",
+   "gatus_key": "k057_a--b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k057_a--b/external?success=true",
+   "request_target": "/api/v1/endpoints/k057_a--b/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k058",
+   "name": "  both  ",
+   "gatus_key": "k058_both",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k058_both/external?success=true",
+   "request_target": "/api/v1/endpoints/k058_both/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k059",
+   "name": "\tlead tab",
+   "gatus_key": "k059_lead-tab",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k059_lead-tab/external?success=true",
+   "request_target": "/api/v1/endpoints/k059_lead-tab/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k060",
+   "name": "a\nb",
+   "gatus_key": "k060_a\nb",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k060_a%0Ab/external?success=true",
+   "request_target": "/api/v1/endpoints/k060_a%0Ab/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k061",
+   "name": "a%41b",
+   "gatus_key": "k061_a%41b",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k061_aAb/external?success=true",
+   "request_target": "/api/v1/endpoints/k061_aAb/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k062",
+   "name": "a%2Fb",
+   "gatus_key": "k062_a%2fb",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k062_a%2Fb/external?success=true",
+   "request_target": "/api/v1/endpoints/k062_a%2Fb/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k063",
+   "name": "costs-$5",
+   "gatus_key": "k063_costs-$5",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k063_costs-$5/external?success=true",
+   "request_target": "/api/v1/endpoints/k063_costs-$5/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k064",
+   "name": "leak-${SECRETX}",
+   "gatus_key": "k064_leak-${secretx}",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k064_leak-$%7Bsecretx%7D/external?success=true",
+   "request_target": "/api/v1/endpoints/k064_leak-$%7Bsecretx%7D/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k065",
+   "name": "ΟΔΟΣ",
+   "gatus_key": "k065_οδοσ",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k065_%CE%BF%CE%B4%CE%BF%CF%83/external?success=true",
+   "request_target": "/api/v1/endpoints/k065_%CE%BF%CE%B4%CE%BF%CF%83/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k066",
+   "name": "Σ",
+   "gatus_key": "k066_σ",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k066_%CF%83/external?success=true",
+   "request_target": "/api/v1/endpoints/k066_%CF%83/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k067",
+   "name": "straße",
+   "gatus_key": "k067_straße",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k067_stra%C3%9Fe/external?success=true",
+   "request_target": "/api/v1/endpoints/k067_stra%C3%9Fe/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k068",
+   "name": "ǅungla",
+   "gatus_key": "k068_ǆungla",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k068_%C7%86ungla/external?success=true",
+   "request_target": "/api/v1/endpoints/k068_%C7%86ungla/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k069",
+   "name": " nbsp ",
+   "gatus_key": "k069_nbsp",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k069_nbsp/external?success=true",
+   "request_target": "/api/v1/endpoints/k069_nbsp/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k070",
+   "name": "nel",
+   "gatus_key": "k070_nel",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k070_nel/external?success=true",
+   "request_target": "/api/v1/endpoints/k070_nel/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k071",
+   "name": "　ideo　",
+   "gatus_key": "k071_ideo",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k071_ideo/external?success=true",
+   "request_target": "/api/v1/endpoints/k071_ideo/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k072",
+   "name": " em ",
+   "gatus_key": "k072_em",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k072_em/external?success=true",
+   "request_target": "/api/v1/endpoints/k072_em/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "k073",
+   "name": "\u001csep\u001f",
+   "gatus_key": "k073_\u001csep\u001f",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k073_%1Csep%1F/external?success=true",
+   "request_target": "/api/v1/endpoints/k073_%1Csep%1F/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k074",
+   "name": "zero​width",
+   "gatus_key": "k074_zero​width",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k074_zero%E2%80%8Bwidth/external?success=true",
+   "request_target": "/api/v1/endpoints/k074_zero%E2%80%8Bwidth/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k075",
+   "name": "﻿bom",
+   "gatus_key": "k075_﻿bom",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k075_%EF%BB%BFbom/external?success=true",
+   "request_target": "/api/v1/endpoints/k075_%EF%BB%BFbom/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k076",
+   "name": "日本",
+   "gatus_key": "k076_日本",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k076_%E6%97%A5%E6%9C%AC/external?success=true",
+   "request_target": "/api/v1/endpoints/k076_%E6%97%A5%E6%9C%AC/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "k077",
+   "name": "emoji-😀",
+   "gatus_key": "k077_emoji-😀",
+   "push_url": "http://gatus:8080/api/v1/endpoints/k077_emoji-%F0%9F%98%80/external?success=true",
+   "request_target": "/api/v1/endpoints/k077_emoji-%F0%9F%98%80/external?success=true",
+   "status": 404
+  },
+  {
+   "group": "My Stack",
+   "name": "g000",
+   "gatus_key": "my-stack_g000",
+   "push_url": "http://gatus:8080/api/v1/endpoints/my-stack_g000/external?success=true",
+   "request_target": "/api/v1/endpoints/my-stack_g000/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "a.b",
+   "name": "g001",
+   "gatus_key": "a-b_g001",
+   "push_url": "http://gatus:8080/api/v1/endpoints/a-b_g001/external?success=true",
+   "request_target": "/api/v1/endpoints/a-b_g001/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "x/y",
+   "name": "g002",
+   "gatus_key": "x-y_g002",
+   "push_url": "http://gatus:8080/api/v1/endpoints/x-y_g002/external?success=true",
+   "request_target": "/api/v1/endpoints/x-y_g002/external?success=true",
+   "status": 200
+  },
+  {
+   "group": " pad ",
+   "name": "g003",
+   "gatus_key": "pad_g003",
+   "push_url": "http://gatus:8080/api/v1/endpoints/pad_g003/external?success=true",
+   "request_target": "/api/v1/endpoints/pad_g003/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "İ",
+   "name": "g004",
+   "gatus_key": "i_g004",
+   "push_url": "http://gatus:8080/api/v1/endpoints/i_g004/external?success=true",
+   "request_target": "/api/v1/endpoints/i_g004/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "a:b",
+   "name": "g005",
+   "gatus_key": "a:b_g005",
+   "push_url": "http://gatus:8080/api/v1/endpoints/a:b_g005/external?success=true",
+   "request_target": "/api/v1/endpoints/a:b_g005/external?success=true",
+   "status": 200
+  },
+  {
+   "group": "a_b",
+   "name": "g006",
+   "gatus_key": "a-b_g006",
+   "push_url": "http://gatus:8080/api/v1/endpoints/a-b_g006/external?success=true",
+   "request_target": "/api/v1/endpoints/a-b_g006/external?success=true",
+   "status": 200
+  }
+ ]
+}
