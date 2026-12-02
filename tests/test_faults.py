@@ -142,3 +142,32 @@ def test_real_write_failure_keeps_last_file(tmp_path, monkeypatch, caplog):
     assert "wf-s_wf-s" in cycle.pushed_keys()
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1 and "Read-only file system" in errors[0]
+
+
+def _liveness(cycle, name):
+    (push,) = [p for p in cycle.pushes if p.key == f"{name}_{name}"]
+    return push
+
+
+def test_unhealthy_container_pages(tmp_path):
+    # #3467, M7. A running container whose HEALTHCHECK says unhealthy is pushed
+    # failing with the probe's own text. Healthy and still-starting ones are not.
+    # Reading the wrong key out of State (`health` for `Health`) leaves all three
+    # green.
+    sick = FakeContainer("sick")
+    sick.health, sick.health_output = "unhealthy", "conn refused\n"
+    sick.apply_health()
+    well = FakeContainer("well")
+    well.health = "healthy"
+    well.apply_health()
+    warming = FakeContainer("warming")
+    warming.health = "starting"
+    warming.apply_health()
+    plain = FakeContainer("plain")  # no HEALTHCHECK in the image
+    cycle = Rig(tmp_path, [sick, well, warming, plain]).tick()
+    push = _liveness(cycle, "sick")
+    assert push.success is False
+    assert "unhealthy: conn refused" in push.error
+    assert "health=unhealthy" in push.error
+    for name in ("well", "warming", "plain"):
+        assert _liveness(cycle, name).success is True, name

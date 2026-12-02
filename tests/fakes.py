@@ -6,7 +6,9 @@
 - Fault knobs on ``FakeContainer``: ``stats_error`` makes ``stats`` raise,
   ``exec_error`` makes ``exec_run`` raise, and ``exec_hang`` makes ``exec_run``
   block until ``release_hung()`` (or ``HANG_CAP`` seconds, so a broken timeout
-  fails a test instead of hanging it).
+  fails a test instead of hanging it). ``health`` is the ``State.Health.Status``
+  the container reports (``None`` for an image with no HEALTHCHECK), with the
+  last probe's text in ``health_output``.
 - ``FakeClient``: a scripted Docker client. ``list_error`` is the fault knob on
   the listing, set it to an exception and every ``containers.list`` raises it.
   It also answers ``ping``, ``version`` and ``close`` as ``run()`` calls them.
@@ -88,6 +90,9 @@ class FakeContainer:
         self.stats_error: Exception | None = None
         self.exec_error: Exception | None = None
         self.exec_hang: bool = False
+        # The container's healthcheck, as `docker inspect` reports it.
+        self.health: str | None = None
+        self.health_output: str = ""
         # Fault/script knob on stats: the (total_usage, system_cpu_usage,
         # online_cpus) the next samples report, and a record of every call.
         self.cpu_sample: tuple | None = None
@@ -140,6 +145,22 @@ class FakeContainer:
                 "AutoRemove": self.auto_remove,
             },
         }
+        self.apply_health()
+
+    def apply_health(self) -> None:
+        """Write ``health`` and ``health_output`` into ``attrs["State"]["Health"]``.
+        Call it after changing either, ``set_state`` calls it too."""
+        state = self.attrs["State"]
+        if self.health is None:
+            state.pop("Health", None)
+        else:
+            state["Health"] = {
+                "Status": self.health,
+                "FailingStreak": 3 if self.health == "unhealthy" else 0,
+                "Log": [{"ExitCode": 1, "Output": self.health_output}]
+                if self.health_output
+                else [],
+            }
 
     @property
     def status(self):
