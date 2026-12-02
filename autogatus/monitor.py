@@ -23,13 +23,14 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .alerts import build_alerts, filter_alerts, parse_alerts
-from .checks import parse_container_checks, run_check
+from .checks import MAX_CHECK_TIMEOUT, parse_container_checks, run_check
 from .collector import _uptime_seconds, collect_health
 from .duration import duration_notes, parse_duration_seconds
 from .gatuskey import CollisionNotes, KeyOwners, gatus_key, unproven_chars
@@ -146,6 +147,16 @@ class ContainerMonitor:
         # orphan processes in the target container). Warnings are deduped.
         self._check_inflight: dict = {}
         self._warned_inflight: set[str] = set()
+        # Checks run after the cycle's liveness pushes (C23). ``defer_checks``
+        # asks the next ``reconcile`` to leave them for ``run_checks``. A check
+        # that outlives the phase bound finishes on its own and its verdict
+        # waits in ``_late`` for a later cycle's push.
+        self._defer = False
+        self._pending: tuple | None = None
+        self._late: set[str] = set()
+        self._warned_capped: set[tuple] = set()
+        self._lock = threading.Lock()
+        self._abandoned_now: set[str] = set()
         # Auto endpoints that lose a Gatus key to another endpoint (C11), warned
         # once per (key, loser) while the collision lasts.
         self._collisions = CollisionNotes()
@@ -425,18 +436,23 @@ class ContainerMonitor:
             c, key, decl, (c.name, 1, chk.id), chk=chk, run_secs=run_secs, frozen=frozen
         )
 
-    def _declare_check(self, cand: _Candidate, now, declarations, push_verdicts, declared_keys):
-        """Declare a check that kept its key and queue its verdict if it ran
-        this cycle. Between runs the last verdict keeps it in the store."""
-        chk, key = cand.chk, cand.key
+    def _declare_check(self, cand: _Candidate, declarations, declared_keys):
+        """Declare a check that kept its key. A parked check also shows as
+        parked in the store, since it will not run."""
         declarations.append(cand.decl)
-        declared_keys.add(key)
-        if cand.frozen:
-            if self.store is not None:
-                self.store.update(key, chk.group, chk.name, None, parked_verdict(), now)
-            return
+        declared_keys.add(cand.key)
+        if cand.frozen and self.store is not None:
+            chk = cand.chk
+            self.store.update(cand.key, chk.group, chk.name, None, parked_verdict(), time.time())
+
+    def _settle_check(self, cand: _Candidate, now, push_verdicts):
+        """Queue a check's verdict if it ran this cycle, or finished late from an
+        earlier one. Between runs the last verdict keeps it in the store."""
+        chk, key = cand.chk, cand.key
+        late = key in self._late
+        self._late.discard(key)
         verdict = self._check_last_verdict.get(key)
-        if cand.due and verdict is not None:
+        if (cand.due or late) and verdict is not None and key not in self._abandoned_now:
             push_verdicts.append((key, verdict))
         if self.store is not None and verdict is not None:
             self.store.update(key, chk.group, chk.name, None, verdict, now)
@@ -450,6 +466,12 @@ class ContainerMonitor:
         and subclasses use."""
         self._offered = containers
         self._claimed = claimed
+
+    def defer_checks(self) -> None:
+        """Ask the next ``reconcile`` to declare this cycle's checks but not run
+        them, so the caller can push the liveness verdicts first and then call
+        ``run_checks`` (C23)."""
+        self._defer = True
 
     def mark_written(self, declarations) -> None:
         """Tell the pusher which keys the file Gatus reads now holds, so a 404
@@ -611,6 +633,7 @@ class ContainerMonitor:
         to_run = []
         for cand in kept_checks:
             key = cand.key
+            cand.chk = self._capped(cand.chk, cand.container.name)
             if cand.frozen:
                 self._check_last_run.pop(key, None)
                 continue
@@ -628,31 +651,15 @@ class ContainerMonitor:
             self._warned_inflight.discard(key)
             to_run.append((cand.chk, cand.container, key))
 
-        def _run(item):
-            chk, c, key = item
-            try:
-                return key, c, run_check(chk, c, registry=self._check_inflight, reg_key=key), None
-            except Exception as e:
-                return key, c, None, e
-
-        if to_run:
-            workers = min(self.max_workers, len(to_run))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                results = list(pool.map(_run, to_run))
-            for key, c, verdict, err in results:
-                if err is not None:
-                    self._contained(c, err)
-                    continue
-                self._check_last_run[key] = now
-                self._check_last_verdict[key] = verdict
-
-        # Declare every check that kept its key; push only the ones that ran
-        # this cycle.
+        # Declare every check that kept its key. Its verdict, if it runs now, is
+        # pushed by ``run_checks``.
         for cand in kept_checks:
             try:
-                self._declare_check(cand, now, declarations, push_verdicts, declared_keys)
+                self._declare_check(cand, declarations, declared_keys)
             except Exception as e:
                 self._contained(cand.container, e)
+        defer, self._defer = self._defer, False
+        self._pending = (kept_checks, to_run, now)
 
         if self.store is not None:
             self.store.prune(declared_keys)
@@ -669,7 +676,90 @@ class ContainerMonitor:
             k: v for k, v in self._check_last_verdict.items() if k in declared_keys
         }
         self._warned_inflight &= declared_keys
+        self._late &= declared_keys
+        self._warned_capped = {t for t in self._warned_capped if t[0] in present}
+        if not defer:
+            push_verdicts.extend(self.run_checks())
         return declarations, push_verdicts
+
+    def _capped(self, chk, container_name: str):
+        """The check with its timeout held to MAX_CHECK_TIMEOUT (B5-P4), one WARN
+        for each (container, check)."""
+        if chk.timeout <= MAX_CHECK_TIMEOUT:
+            return chk
+        tag = (container_name, chk.id)
+        if tag not in self._warned_capped:
+            self._warned_capped.add(tag)
+            logger.warning(
+                "check %s on %s: timeout %gs is over the %gs limit, capped at %gs",
+                chk.id,
+                container_name,
+                chk.timeout,
+                MAX_CHECK_TIMEOUT,
+                MAX_CHECK_TIMEOUT,
+            )
+        return replace(chk, timeout=MAX_CHECK_TIMEOUT)
+
+    def run_checks(self) -> list:
+        """Run the checks the last ``reconcile`` found due and return their
+        verdicts as ``(key, Verdict)`` to push. Waits for them at most the
+        largest capped timeout plus 1 s. A check still running then is not
+        waited for: it stays in the in-flight registry and its verdict is pushed
+        on a later cycle (C23)."""
+        pending, self._pending = self._pending, None
+        push_verdicts: list = []
+        if pending is None:
+            return push_verdicts
+        kept_checks, to_run, now = pending
+        batch: dict = {"closed": False, "results": {}}
+        self._abandoned_now = set()
+
+        def _run(item):
+            chk, c, key = item
+            try:
+                verdict, err = run_check(chk, c, registry=self._check_inflight, reg_key=key), None
+            except Exception as e:
+                verdict, err = None, e
+            with self._lock:
+                if not batch["closed"]:
+                    batch["results"][key] = (c, verdict, err)
+                    return
+            # Past the phase bound: record the result for a later cycle's push.
+            if err is not None:
+                self._contained(c, err)
+                return
+            self._check_last_run[key] = now
+            self._check_last_verdict[key] = verdict
+            self._late.add(key)
+
+        if to_run:
+            bound = max(chk.timeout for chk, _, _ in to_run) + 1.0
+            workers = min(self.max_workers, len(to_run))
+            pool = ThreadPoolExecutor(max_workers=workers)
+            futures = [pool.submit(_run, item) for item in to_run]
+            wait(futures, timeout=bound)
+            with self._lock:
+                batch["closed"] = True
+                results = dict(batch["results"])
+            # Queued work that never started is dropped, and runs when next due.
+            pool.shutdown(wait=False, cancel_futures=True)
+            self._abandoned_now = {key for _, _, key in to_run if key not in results}
+            for key, (c, verdict, err) in results.items():
+                if err is not None:
+                    self._contained(c, err)
+                    continue
+                self._check_last_run[key] = now
+                self._check_last_verdict[key] = verdict
+
+        for cand in kept_checks:
+            if cand.frozen:
+                continue
+            try:
+                self._settle_check(cand, now, push_verdicts)
+            except Exception as e:
+                self._contained(cand.container, e)
+        self._abandoned_now = set()
+        return push_verdicts
 
     def push_all(self, verdicts) -> int:
         pushed = 0

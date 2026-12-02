@@ -43,6 +43,10 @@ _warned_desc_alias: set = set()
 
 PREFIX = "autogatus.check."
 DEFAULT_TIMEOUT = 5.0
+# A check's timeout label is capped here (B5-P4). The cycle waits for its checks
+# no longer than the largest capped timeout plus a second, so one long label
+# cannot hold a cycle for hours.
+MAX_CHECK_TIMEOUT = 60.0
 
 
 @dataclass

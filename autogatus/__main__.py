@@ -309,6 +309,9 @@ def _tick(client, writer: Writer, monitor) -> None:
         declarations, verdicts = ([], [])
         if monitor is not None:
             monitor.offer_listing(containers, claimed=claims)
+            # Checks run after this cycle's liveness pushes, so a slow one
+            # delays none of them (C23).
+            monitor.defer_checks()
             declarations, verdicts = monitor.reconcile(allowlist=allowlist)
     except DockerListError as e:
         logger.warning("docker listing failed (%s); keeping last config this cycle", e)
@@ -341,6 +344,9 @@ def _tick(client, writer: Writer, monitor) -> None:
             monitor.mark_written(declarations)
         pushed = monitor.push_all(verdicts)
         total = len(verdicts)
+        check_verdicts = monitor.run_checks()
+        pushed += monitor.push_all(check_verdicts)
+        total += len(check_verdicts)
         failed = total - pushed
         # Keep a healthy INFO run quiet: only surface a summary when the config
         # changed, a write or a push failed. Steady-state cycles stay at DEBUG.
