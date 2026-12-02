@@ -29,7 +29,7 @@ from .collector import _uptime_seconds, collect_health
 from .duration import parse_duration_seconds
 from .health import Thresholds, Verdict, evaluate
 from .offline import LIVE, NONE, PARKED, RAN, classify, drift_verdict, parked_verdict, ran_verdict
-from .reconcile import DockerListError
+from .reconcile import list_containers
 
 logger = logging.getLogger("autogatus")
 
@@ -121,6 +121,8 @@ class ContainerMonitor:
         # Deduped warnings for two distinct group/name inputs that sanitize to the
         # same Gatus key and would overwrite each other.
         self._warned_collisions: set[str] = set()
+        # The cycle's shared container listing, set by offer_listing.
+        self._offered: list | None = None
 
     def _excluded(self, name: str) -> bool:
         return any(pat and pat in name for pat in self.excludes)
@@ -261,6 +263,13 @@ class ContainerMonitor:
             alerts = build_alerts(self.default_alert_types, f"{name} ({stack})")
         return alerts
 
+    def offer_listing(self, containers) -> None:
+        """Hand the monitor the cycle's one container listing
+        (``reconcile.list_containers``), which the next ``reconcile`` consumes
+        instead of listing again. A separate call keeps ``reconcile``'s signature
+        what its callers and subclasses use."""
+        self._offered = containers
+
     def reconcile(self, allowlist=None):
         """Return ``(declarations, verdicts)``.
 
@@ -269,12 +278,12 @@ class ContainerMonitor:
         ``allowlist`` is the set of providers Gatus has configured; requested
         alert channels not in it are dropped with a warning. Raises
         ``DockerListError`` if the daemon cannot be listed, so the caller keeps
-        the last-good config instead of writing an empty one.
+        the last-good config instead of writing an empty one. Uses the listing
+        ``offer_listing`` handed over, else lists here.
         """
-        try:
-            containers = self.client.containers.list(all=True, ignore_removed=True)
-        except Exception as e:
-            raise DockerListError(str(e)) from e
+        containers, self._offered = self._offered, None
+        if containers is None:
+            containers = list_containers(self.client)
 
         present = {c.name for c in containers}
         now = time.time()

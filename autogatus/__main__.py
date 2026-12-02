@@ -19,123 +19,71 @@ import secrets
 import signal
 import sys
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
 
 import docker
 
-from .alerts import configured_providers, parse_type_list
-from .duration import parse_duration_seconds
+from .alerts import resolve_allowlist
+from .config import Settings, load_config
 from .health import Thresholds
 from .logging_setup import register_secret, setup_logging
 from .monitor import ContainerMonitor
 from .push import GatusPusher
-from .reconcile import DockerListError, Writer, gather_endpoints
+from .reconcile import DockerListError, Writer, gather_endpoints, list_containers
 from .stackmap import load_stack_map
 from .store import Store
 
 logger = logging.getLogger("autogatus")
 
+# Process-wide settings the cycle reads. They hold the defaults until run()
+# applies the Settings it was given (_apply_settings), so importing this module
+# reads no environment.
+DEFAULT_GROUP = ""
+INTERVAL = 15
+GATUS_CONFIG_PATH = ""
+ALERT_TYPES: list[str] = []
+OUTPUT_BASENAME = "autogatus.yaml"
 
-def _bool(name: str, default: bool) -> bool:
-    return os.environ.get(name, str(default)).strip().lower() in ("true", "1", "yes", "on")
-
-
-def _float_or_none(name: str):
-    v = os.environ.get(name, "").strip()
-    if not v or v.lower() in ("none", "off", "disabled"):
-        return None
-    try:
-        return float(v)
-    except ValueError:
-        return None
-
-
-OUTPUT_PATH = os.environ.get("AUTOGATUS_OUTPUT", "/output/autogatus.yaml")
-DEFAULT_GROUP = os.environ.get("AUTOGATUS_DEFAULT_GROUP", "")
-# Floor at 1s: a sub-second value (e.g. 500ms -> 0) would busy-loop on dockerd.
-_RESYNC_SECS = parse_duration_seconds(os.environ.get("AUTOGATUS_RESYNC_INTERVAL", "15s"), 15)
-INTERVAL = max(1, int(_RESYNC_SECS))
-LOG_LEVEL = os.environ.get("AUTOGATUS_LOG_LEVEL", "INFO").upper()
-LOG_FORMAT = os.environ.get("AUTOGATUS_LOG_FORMAT", "text").lower()
-ACCESS_LOG_LEVEL = os.environ.get("AUTOGATUS_ACCESS_LOG_LEVEL", "INFO").upper()
-
-MONITOR = _bool("AUTOGATUS_MONITOR_CONTAINERS", False)
-GATUS_URL = os.environ.get("AUTOGATUS_GATUS_URL", "http://gatus:8080")
-PUSH_TOKEN = os.environ.get("AUTOGATUS_PUSH_TOKEN", "").strip()
-STACK_MAP_PATH = os.environ.get("AUTOGATUS_STACK_MAP", "")
-HEADLINE_METRIC = os.environ.get("AUTOGATUS_HEADLINE_METRIC", "mem_used_mb")
-HEARTBEAT_INTERVAL = os.environ.get("AUTOGATUS_HEARTBEAT_INTERVAL", "90s")
-# Push HTTP timeout. Generous by default: a slow disk (raid scrub, backup window)
-# can stall Gatus for several seconds, and a timed-out push is a missed heartbeat.
-PUSH_TIMEOUT = parse_duration_seconds(os.environ.get("AUTOGATUS_PUSH_TIMEOUT", "15s"), 15.0)
-# AUTOGATUS_ENABLE_EXEC is the on/off switch for exec checks. The old name
-# AUTOGATUS_EXEC_CHECKS stays as a deprecated alias through beta.
-ENABLE_EXEC = _bool("AUTOGATUS_ENABLE_EXEC", _bool("AUTOGATUS_EXEC_CHECKS", False))
-_LEGACY_EXEC_ENV = (
-    "AUTOGATUS_ENABLE_EXEC" not in os.environ and "AUTOGATUS_EXEC_CHECKS" in os.environ
-)
-WEB = _bool("AUTOGATUS_WEB", True)
-WEB_PORT = int(os.environ.get("AUTOGATUS_WEB_PORT", "8080"))
-EXCLUDES = [
-    x.strip()
-    for x in os.environ.get("AUTOGATUS_EXCLUDE", "autogatus,claude-code").split(",")
-    if x.strip()
-]
-MEM_THRESHOLD = (
-    _float_or_none("AUTOGATUS_MEM_THRESHOLD") if "AUTOGATUS_MEM_THRESHOLD" in os.environ else 95.0
-)
-CPU_THRESHOLD = _float_or_none("AUTOGATUS_CPU_THRESHOLD")
-# Cycles to hold a point-in-time failure (OOM, restart bump) failing so Gatus's
-# default failure-threshold of 3 can fire on it.
-FAILURE_LATCH = max(0, int(os.environ.get("AUTOGATUS_FAILURE_LATCH", "3")))
-
-# Alert routing: which Gatus providers each endpoint may fire. The allowlist is
-# derived from Gatus's own configured providers when AUTOGATUS_GATUS_CONFIG points
-# at its config; ALERT_TYPES is both the Tier-2 default channels and the fallback
-# allowlist when no config is mounted.
-GATUS_CONFIG_PATH = os.environ.get("AUTOGATUS_GATUS_CONFIG", "")
-ALERT_TYPES = parse_type_list(os.environ.get("AUTOGATUS_ALERT_TYPES")) or []
-OUTPUT_BASENAME = os.path.basename(OUTPUT_PATH)
-
-_running = True
 _last_allowlist = None
 # The last allowlist we successfully derived from Gatus's config. If a later read
 # transiently fails (config mid-write, briefly unreadable), we reuse this instead
 # of dropping to the fallback, which would strip every alert and churn a reload.
 _cached_allowlist = None
 _warned_stale_config = False
-# Set by the signal handler so a sleeping loop wakes immediately instead of
-# waiting out the full resync interval and getting SIGKILLed past docker's grace.
-_stop_event = threading.Event()
 
 
-def _handle_signal(signum, _frame):
-    global _running
-    logger.info("received signal %s, shutting down", signum)
-    _running = False
-    _stop_event.set()
+def _apply_settings(settings: Settings) -> None:
+    global DEFAULT_GROUP, INTERVAL, GATUS_CONFIG_PATH, ALERT_TYPES, OUTPUT_BASENAME
+    DEFAULT_GROUP = settings.default_group
+    INTERVAL = settings.resync_interval
+    GATUS_CONFIG_PATH = settings.gatus_config
+    ALERT_TYPES = list(settings.alert_types)
+    OUTPUT_BASENAME = settings.output_basename
 
 
-def _start_web(store) -> None:
+def _start_web(store, settings: Settings) -> None:
     from waitress import serve
 
     from .web import init
 
-    app = init(store, access_log_level=ACCESS_LOG_LEVEL)
+    app = init(store, access_log_level=settings.access_log_level)
 
     def _serve():
-        logger.info("serving container detail view on :%s (/details)", WEB_PORT)
-        serve(app, host="0.0.0.0", port=WEB_PORT, _quiet=True)
+        logger.info("serving container detail view on :%s (/details)", settings.web_port)
+        serve(app, host="0.0.0.0", port=settings.web_port, _quiet=True)
 
     threading.Thread(target=_serve, daemon=True, name="web").start()
 
 
-def _acquire_token() -> str:
+def _acquire_token(settings: Settings, token_dir: str) -> str:
     """Stable push token. Explicit env wins; otherwise persist a generated token
-    next to the output so it survives restarts and Gatus never sees a token
+    in ``token_dir`` so it survives restarts and Gatus never sees a token
     change (which would 401 pushes until it reloaded)."""
-    if PUSH_TOKEN:
-        return PUSH_TOKEN
-    token_path = os.path.join(os.path.dirname(OUTPUT_PATH) or ".", ".autogatus-token")
+    if settings.push_token:
+        return settings.push_token
+    token_path = os.path.join(token_dir or ".", ".autogatus-token")
     try:
         with open(token_path) as f:
             tok = f.read().strip()
@@ -146,7 +94,7 @@ def _acquire_token() -> str:
         pass
     tok = secrets.token_urlsafe(24)
     try:
-        os.makedirs(os.path.dirname(token_path) or ".", exist_ok=True)
+        os.makedirs(token_dir or ".", exist_ok=True)
         with open(token_path, "w") as f:
             f.write(tok)
             f.flush()
@@ -157,132 +105,178 @@ def _acquire_token() -> str:
     return tok
 
 
-def run() -> int:
-    setup_logging(level=LOG_LEVEL, fmt=LOG_FORMAT)
-    signal.signal(signal.SIGTERM, _handle_signal)
-    signal.signal(signal.SIGINT, _handle_signal)
+@dataclass
+class Deps:
+    """What ``run`` needs from the outside, so a test can hand in fakes for the
+    Docker client, the clock and the Gatus pusher and drive the real loop."""
 
-    if _LEGACY_EXEC_ENV:
+    settings: Settings
+    docker_factory: Callable[[], Any]
+    stop: threading.Event
+    writer: Writer
+    pusher_factory: Callable[..., Any]
+    token_dir: str
+    # Wait up to ``seconds``, waking early on stop. Defaults to ``stop.wait``.
+    sleep: Callable[[float], Any] | None = None
+    monitor_factory: Callable[..., Any] = ContainerMonitor
+    store_factory: Callable[[], Any] = Store
+    start_web: Callable[..., None] = _start_web
+    extra: dict = field(default_factory=dict)
+
+
+def default_deps(settings: Settings, stop: threading.Event) -> Deps:
+    return Deps(
+        settings=settings,
+        docker_factory=docker.from_env,
+        stop=stop,
+        writer=Writer(settings.output),
+        pusher_factory=lambda url, token, timeout: GatusPusher(url, token, timeout=timeout),
+        token_dir=os.path.dirname(settings.output) or ".",
+    )
+
+
+def _connect(deps: Deps):
+    client = deps.docker_factory()
+    client.ping()
+    logger.info("connected to Docker daemon (engine %s)", client.version().get("Version", "?"))
+    return client
+
+
+def _close(client) -> None:
+    try:
+        client.close()
+    except Exception:
+        pass
+
+
+def _build_monitor(deps: Deps, client, store, token):
+    s = deps.settings
+    return deps.monitor_factory(
+        client=client,
+        pusher=deps.pusher_factory(s.gatus_url, token, s.push_timeout),
+        token=token,
+        stack_map=load_stack_map(s.stack_map_path),
+        thresholds=Thresholds(mem_percent=s.mem_threshold, cpu_percent=s.cpu_threshold),
+        excludes=s.excludes,
+        headline_metric=s.headline_metric,
+        heartbeat_interval=s.heartbeat_interval,
+        default_group=s.default_group,
+        store=store,
+        default_alert_types=s.alert_types or ["custom"],
+        exec_enabled=s.enable_exec,
+        resync_interval=s.resync_interval,
+        failure_latch=s.failure_latch,
+    )
+
+
+def run(deps: Deps) -> int:
+    """The production loop. ``main`` builds the real ``Deps`` and calls this."""
+    s = deps.settings
+    sleep = deps.sleep or deps.stop.wait
+    _apply_settings(s)
+    if s.legacy_exec_env:
         logger.warning(
             "AUTOGATUS_EXEC_CHECKS is deprecated and will be removed at 1.0, "
             "use AUTOGATUS_ENABLE_EXEC"
         )
-
     logger.info(
         "autogatus starting: output=%s interval=%ss monitor_containers=%s",
-        OUTPUT_PATH,
-        INTERVAL,
-        MONITOR,
+        s.output,
+        s.resync_interval,
+        s.monitor,
     )
 
     # Long-lived state lives OUTSIDE the reconnect loop. A Docker reconnect swaps
-    # only the client, so the monitor keeps _seen_running, restart history, and
-    # check cadence. Rebuilding it on every reconnect would reclassify a
-    # currently-stopped container as never-seen and drop its outage from Gatus.
-    writer = Writer(OUTPUT_PATH)
+    # only the client, so the monitor keeps its restart history and check cadence.
     store = None
     monitor = None
     token = ""
-    if MONITOR:
-        store = Store()
-        token = _acquire_token()
+    if s.monitor:
+        store = deps.store_factory()
+        token = _acquire_token(s, deps.token_dir)
         register_secret(token)
-        if WEB:
-            _start_web(store)
+        if s.web:
+            deps.start_web(store, s)
         logger.info(
             "container monitoring on: gatus=%s thresholds(mem=%s,cpu=%s) headline=%s "
             "excludes=%s exec-checks=%s",
-            GATUS_URL,
-            MEM_THRESHOLD,
-            CPU_THRESHOLD,
-            HEADLINE_METRIC,
-            EXCLUDES,
-            ENABLE_EXEC,
+            s.gatus_url,
+            s.mem_threshold,
+            s.cpu_threshold,
+            s.headline_metric,
+            s.excludes,
+            s.enable_exec,
         )
 
     client = None
-    while _running:
+    while not deps.stop.is_set():
         try:
-            new_client = docker.from_env()
-            new_client.ping()
-            logger.info(
-                "connected to Docker daemon (engine %s)", new_client.version().get("Version", "?")
-            )
+            new_client = _connect(deps)
         except Exception as e:
-            logger.warning("cannot reach Docker (%s); retrying in %ss", e, INTERVAL)
-            _stop_event.wait(INTERVAL)
+            logger.warning("cannot reach Docker (%s); retrying in %ss", e, s.resync_interval)
+            sleep(s.resync_interval)
             continue
 
         # Close the old client before swapping so connection pools do not leak.
         if client is not None:
-            try:
-                client.close()
-            except Exception:
-                pass
+            _close(client)
         client = new_client
 
-        if MONITOR:
+        if s.monitor:
             if monitor is None:
-                monitor = ContainerMonitor(
-                    client=client,
-                    pusher=GatusPusher(GATUS_URL, token, timeout=PUSH_TIMEOUT),
-                    token=token,
-                    stack_map=load_stack_map(STACK_MAP_PATH),
-                    thresholds=Thresholds(mem_percent=MEM_THRESHOLD, cpu_percent=CPU_THRESHOLD),
-                    excludes=EXCLUDES,
-                    headline_metric=HEADLINE_METRIC,
-                    heartbeat_interval=HEARTBEAT_INTERVAL,
-                    default_group=DEFAULT_GROUP,
-                    store=store,
-                    default_alert_types=ALERT_TYPES or ["custom"],
-                    exec_enabled=ENABLE_EXEC,
-                    resync_interval=INTERVAL,
-                    failure_latch=FAILURE_LATCH,
-                )
+                monitor = _build_monitor(deps, client, store, token)
             else:
                 monitor.client = client
 
         try:
-            while _running:
-                _tick(client, writer, monitor)
-                _stop_event.wait(INTERVAL)
+            while not deps.stop.is_set():
+                _tick(client, deps.writer, monitor)
+                sleep(s.resync_interval)
         except Exception as e:
             logger.warning("loop error (%s); reconnecting", e)
-            _stop_event.wait(min(INTERVAL, 10))
+            sleep(min(s.resync_interval, 10))
 
     if client is not None:
-        try:
-            client.close()
-        except Exception:
-            pass
+        _close(client)
     logger.info("autogatus stopped")
     return 0
+
+
+def main() -> int:
+    settings = load_config()
+    setup_logging(level=settings.log_level, fmt=settings.log_format)
+    stop = threading.Event()
+
+    def _on_signal(signum, _frame):
+        logger.info("received signal %s, shutting down", signum)
+        stop.set()
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, _on_signal)
+    return run(default_deps(settings, stop))
 
 
 def _resolve_allowlist():
     """Derive the alert-provider allowlist, caching the last good read from Gatus's
     config so a transient read failure does not strip alerts. Returns
-    ``(allowlist, source)``."""
+    ``(allowlist, source)``. The precedence itself is ``alerts.resolve_allowlist``."""
     global _cached_allowlist, _warned_stale_config
-    if GATUS_CONFIG_PATH:
-        configured = configured_providers(GATUS_CONFIG_PATH, skip_basename=OUTPUT_BASENAME)
-        if configured:
-            _cached_allowlist = configured
-            _warned_stale_config = False
-            return configured, f"gatus-config ({GATUS_CONFIG_PATH})"
-        if _cached_allowlist is not None:
-            if not _warned_stale_config:
-                logger.warning(
-                    "gatus config at %s is unreadable or has no alerting providers; "
-                    "reusing the last known allowlist rather than stripping alerts",
-                    GATUS_CONFIG_PATH,
-                )
-                _warned_stale_config = True
-            return _cached_allowlist, "gatus-config (cached)"
-        # Never read successfully yet, fall through to the startup fallback.
-    if ALERT_TYPES:
-        return set(ALERT_TYPES), "AUTOGATUS_ALERT_TYPES"
-    return {"custom"}, "default (custom)"
+    allowlist, source = resolve_allowlist(GATUS_CONFIG_PATH, ALERT_TYPES, OUTPUT_BASENAME)
+    if source.startswith("gatus-config"):
+        _cached_allowlist = allowlist
+        _warned_stale_config = False
+        return allowlist, source
+    if GATUS_CONFIG_PATH and _cached_allowlist is not None:
+        if not _warned_stale_config:
+            logger.warning(
+                "gatus config at %s is unreadable or has no alerting providers; "
+                "reusing the last known allowlist rather than stripping alerts",
+                GATUS_CONFIG_PATH,
+            )
+            _warned_stale_config = True
+        return _cached_allowlist, "gatus-config (cached)"
+    # Never read successfully yet, so the startup fallback.
+    return allowlist, source
 
 
 def _tick(client, writer: Writer, monitor) -> None:
@@ -298,9 +292,14 @@ def _tick(client, writer: Writer, monitor) -> None:
     # config survives a daemon restart or hiccup. Writing an empty config here
     # would make Gatus drop every endpoint and its heartbeat alerts.
     try:
-        endpoints = gather_endpoints(client, default_group=DEFAULT_GROUP, allowlist=allowlist)
+        # One listing per cycle, shared by both tiers.
+        containers = list_containers(client)
+        endpoints = gather_endpoints(
+            client, default_group=DEFAULT_GROUP, allowlist=allowlist, containers=containers
+        )
         declarations, verdicts = ([], [])
         if monitor is not None:
+            monitor.offer_listing(containers)
             declarations, verdicts = monitor.reconcile(allowlist=allowlist)
     except DockerListError as e:
         logger.warning("docker listing failed (%s); keeping last config this cycle", e)
@@ -328,4 +327,4 @@ def _tick(client, writer: Writer, monitor) -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(main())

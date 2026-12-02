@@ -4,7 +4,7 @@ writes, interval floor, and stopped-container tier-1 behavior."""
 import pytest
 
 from autogatus import __main__ as agmain
-from autogatus.duration import parse_duration_seconds
+from autogatus.config import load_config
 from autogatus.health import Thresholds
 from autogatus.monitor import ContainerMonitor
 from autogatus.reconcile import DockerListError, Writer, _atomic_write, _fsync_dir, gather_endpoints
@@ -124,9 +124,9 @@ def test_monitor_state_survives_client_swap():
 
 
 def test_resync_interval_floors_at_one():
-    assert max(1, int(parse_duration_seconds("500ms", 15))) == 1
-    assert max(1, int(parse_duration_seconds("20s", 15))) == 20
-    assert agmain.INTERVAL >= 1
+    assert load_config({"AUTOGATUS_RESYNC_INTERVAL": "500ms"}).resync_interval == 1
+    assert load_config({"AUTOGATUS_RESYNC_INTERVAL": "20s"}).resync_interval == 20
+    assert load_config({}).resync_interval == 15
 
 
 # --- Fix 5: durable atomic write stays correct ---

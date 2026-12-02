@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-autogatus = "autogatus.__main__:run"
+autogatus = "autogatus.__main__:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

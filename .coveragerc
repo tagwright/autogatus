@@ -1,7 +1,6 @@
 [run]
 source = autogatus
 omit =
-    autogatus/__main__.py
     autogatus/__init__.py
 
 [report]

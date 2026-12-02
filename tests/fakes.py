@@ -3,8 +3,15 @@
 
 - ``FakeContainer``: a container with ``status`` and a full ``attrs["State"]``
   shaped like ``docker inspect`` output, plus ``stats`` and ``exec_run``.
+- Fault knobs on ``FakeContainer``: ``stats_error`` makes ``stats`` raise,
+  ``exec_error`` makes ``exec_run`` raise, and ``exec_hang`` makes ``exec_run``
+  block until ``release_hung()`` (or ``HANG_CAP`` seconds, so a broken timeout
+  fails a test instead of hanging it).
 - ``FakeClient``: a scripted Docker client. ``list_error`` is the fault knob on
   the listing, set it to an exception and every ``containers.list`` raises it.
+  It also answers ``ping``, ``version`` and ``close`` as ``run()`` calls them.
+- ``FaultWriter``: a ``Writer`` with the fault knob ``write_error``, an exception
+  raised by every ``reconcile`` while it is set, as a failed file write would.
 - ``RecordingPusher``: records every push attempt. ``fail_keys`` is the fault
   knob on the push, a push to a key in it returns False as a failed HTTP push
   would.
@@ -22,6 +29,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -34,6 +42,7 @@ from autogatus.monitor import ContainerMonitor
 from autogatus.reconcile import Writer
 from autogatus.store import Store
 
+HANG_CAP = 5.0
 ZERO_TIME = "0001-01-01T00:00:00Z"
 OLD_START = "2026-01-01T00:00:00.000000000Z"
 
@@ -71,6 +80,11 @@ class FakeContainer:
         self.id = cid or f"{name}-id"
         self.labels = dict(labels or {})
         self.exec_calls: list = []
+        # Fault knobs, see the module docstring.
+        self.stats_error: Exception | None = None
+        self.exec_error: Exception | None = None
+        self.exec_hang: bool = False
+        self._release = threading.Event()
         self.attrs: dict = {}
         self.set_state(
             status,
@@ -123,13 +137,23 @@ class FakeContainer:
             return state["Status"]
         return state
 
+    def release_hung(self) -> None:
+        """Let any hung ``exec_run`` return."""
+        self._release.set()
+
     def stats(self, stream=False):
+        if self.stats_error is not None:
+            raise self.stats_error
         # 64 MiB used of a 512 MiB limit, so the headline and status line carry
         # real numbers. CPU needs two samples, so it reads as unknown.
         return {"memory_stats": {"usage": 64 * 1024 * 1024, "limit": 512 * 1024 * 1024}}
 
     def exec_run(self, cmd, demux=False):
         self.exec_calls.append(cmd)
+        if self.exec_error is not None:
+            raise self.exec_error
+        if self.exec_hang:
+            self._release.wait(HANG_CAP)
         return FakeExecResult()
 
 
@@ -150,7 +174,17 @@ class FakeClient:
         # Fault knob: an exception raised by every containers.list call.
         self.list_error: Exception | None = None
         self.list_calls = 0
+        self.closed = False
         self.containers = _Collection(self)
+
+    def ping(self):
+        return True
+
+    def version(self):
+        return {"Version": "fake"}
+
+    def close(self):
+        self.closed = True
 
 
 @dataclass
@@ -170,6 +204,20 @@ class RecordingPusher:
     def push(self, key, success, error="", duration=None):
         self.pushes.append(Push(key, success, error, duration))
         return key not in self.fail_keys
+
+
+class FaultWriter(Writer):
+    """A ``Writer`` whose file write can fail. ``write_error`` is the fault knob,
+    an exception raised by every ``reconcile`` while it is set."""
+
+    def __init__(self, output_path: str):
+        super().__init__(output_path)
+        self.write_error: Exception | None = None
+
+    def reconcile(self, endpoints, external_endpoints=None):
+        if self.write_error is not None:
+            raise self.write_error
+        return super().reconcile(endpoints, external_endpoints)
 
 
 class RunCheckSpy:
@@ -248,7 +296,7 @@ class Rig:
         self.monitoring = monitoring
         self.store: Store | None = None
         self.monitor: ContainerMonitor | None = None
-        self.writer: Writer
+        self.writer: FaultWriter
         self.restart()
 
     def restart(self) -> None:
@@ -257,7 +305,7 @@ class Rig:
         notes = getattr(reconcile, "offline_notes", None)
         if notes is not None:
             notes.reset()
-        self.writer = Writer(self.output)
+        self.writer = FaultWriter(self.output)
         if not self.monitoring:
             self.store = None
             self.monitor = None
@@ -291,6 +339,105 @@ class Rig:
         self.pusher.pushes = []
         entry._tick(self.client, self.writer, self.monitor)
         return Cycle(self.read(), list(self.pusher.pushes))
+
+
+class RunawayLoop(BaseException):
+    """Raised by the scripted sleep when ``run()`` is still going long after a
+    test expected it to stop. A BaseException, so ``run()``'s own ``except
+    Exception`` cannot swallow it and spin."""
+
+
+class RunHarness:
+    """What ``make_deps`` built: the ``Deps`` plus the fakes it wired in."""
+
+    def __init__(self, deps, clients, pushers, monitors, sleeps):
+        self.deps = deps
+        self.clients: list[FakeClient] = clients
+        self.pushers: list = pushers
+        self.monitors: list = monitors
+        self.sleeps: list[float] = sleeps
+        self.tokens: list[str] = []
+
+    def run(self) -> int:
+        return entry.run(self.deps)
+
+
+def make_deps(
+    tmp_path,
+    fleet=(),
+    *,
+    env: dict | None = None,
+    stop_after: int | None = None,
+    on_sleep=None,
+    token_dir=None,
+    writer=None,
+    max_sleeps: int = 50,
+) -> RunHarness:
+    """``Deps`` for ``entry.run`` with a fake Docker client, pusher and clock.
+
+    ``stop_after`` sets the stop event on that many calls to the sleep, so the
+    loop runs that many cycles. ``on_sleep(n)`` runs first on the nth sleep. The
+    sleep raises ``RunawayLoop`` past ``max_sleeps`` so a loop that ignores the stop
+    event cannot hang it. ``env`` goes through ``load_config``.
+    """
+    out = str(tmp_path / "out" / "autogatus.yaml")
+    environ = {
+        "AUTOGATUS_OUTPUT": out,
+        "AUTOGATUS_MONITOR_CONTAINERS": "true",
+        "AUTOGATUS_WEB": "false",
+        "AUTOGATUS_RESYNC_INTERVAL": "15s",
+        **(env or {}),
+    }
+    settings = entry.load_config(environ)
+    stop = threading.Event()
+    clients: list[FakeClient] = []
+    pushers: list = []
+    monitors: list = []
+    sleeps: list[float] = []
+
+    def docker_factory():
+        if len(clients) > max_sleeps:
+            raise RunawayLoop("run() reconnected without ever stopping")
+        c = FakeClient(fleet)
+        clients.append(c)
+        return c
+
+    harness: RunHarness
+
+    def pusher_factory(url, token, timeout):
+        p = RecordingPusher()
+        pushers.append(p)
+        harness.tokens.append(token)
+        return p
+
+    def monitor_factory(**kw):
+        m = ContainerMonitor(**kw)
+        monitors.append(m)
+        return m
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        n = len(sleeps)
+        if n > max_sleeps:
+            raise RunawayLoop("run() never stopped")
+        if on_sleep is not None:
+            on_sleep(n)
+        if stop_after is not None and n >= stop_after:
+            stop.set()
+        return stop.is_set()
+
+    deps = entry.Deps(
+        settings=settings,
+        docker_factory=docker_factory,
+        stop=stop,
+        writer=writer or FaultWriter(out),
+        pusher_factory=pusher_factory,
+        token_dir=token_dir or str(tmp_path / "out"),
+        sleep=sleep,
+        monitor_factory=monitor_factory,
+    )
+    harness = RunHarness(deps, clients, pushers, monitors, sleeps)
+    return harness
 
 
 def cycle_record(cycle: Cycle) -> dict:

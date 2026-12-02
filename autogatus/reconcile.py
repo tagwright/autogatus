@@ -104,7 +104,18 @@ class OfflineNotes:
 offline_notes = OfflineNotes()
 
 
-def gather_endpoints(client, default_group: str = "", allowlist=None) -> list:
+def list_containers(client) -> list:
+    """The one container listing a cycle makes (``_tick`` shares it between the
+    tiers). Raises ``DockerListError`` if the daemon cannot be listed."""
+    try:
+        return client.containers.list(all=True, ignore_removed=True)
+    except Exception as e:
+        raise DockerListError(str(e)) from e
+
+
+def gather_endpoints(
+    client, default_group: str = "", allowlist=None, containers: list | None = None
+) -> list:
     """Compile endpoints from every gatus-enabled container that still exists.
 
     Lists all containers, not just running ones, so a labeled service that
@@ -116,12 +127,11 @@ def gather_endpoints(client, default_group: str = "", allowlist=None) -> list:
     dropped with a warning. A parked container (``autogatus.offline``) keeps its
     endpoints, still probed and still enabled, with no alerts, so they page
     nobody. Raises ``DockerListError`` if the daemon cannot be listed, so the
-    caller can keep the last config.
+    caller can keep the last config. ``containers`` is a listing the caller already
+    took (``list_containers``), so one cycle lists once. With None it lists here.
     """
-    try:
-        containers = client.containers.list(all=True, ignore_removed=True)
-    except Exception as e:
-        raise DockerListError(str(e)) from e
+    if containers is None:
+        containers = list_containers(client)
     endpoints = []
     for container in containers:
         labels = container.labels or {}
