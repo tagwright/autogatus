@@ -15,7 +15,10 @@ scenario, and the ones after it read `not run`. Commit `LAST-RUN` on its own
 afterwards, together with the harness status line in `docs/TESTING.md`. A
 release tag must sit on that commit: `.github/workflows/release.yml` refuses a
 tag whose parent is not the sha `LAST-RUN` names, or whose commit changes
-anything else.
+anything else. It also refuses a tag unless every scenario under `operator_run:`
+reads `pass` and there is at least one, since a failed run writes the file too.
+`test/integration/check_last_run.py` makes that check and names each scenario
+that did not pass.
 
 ## What it stands up
 

@@ -38,7 +38,8 @@ jobs:
   # so the attested sha is the parent of the commit that adds LAST-RUN, and that
   # commit changes only LAST-RUN and the harness status line in docs/TESTING.md.
   # A tag anywhere else is refused, so a release is always the code the harness
-  # last passed on.
+  # last passed on. The harness writes LAST-RUN even after a failed run, so the
+  # last step also refuses the release unless every scenario line reads pass.
   last-run:
     runs-on: ubuntu-latest
     steps:
@@ -58,6 +59,9 @@ jobs:
             exit 1
           fi
           echo "LAST-RUN attests $(git rev-parse HEAD~1), the tagged commit's parent"
+
+      - name: Check every harness scenario passed
+        run: python3 test/integration/check_last_run.py test/integration/LAST-RUN
 
   publish:
     needs: [test, last-run]
