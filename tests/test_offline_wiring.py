@@ -140,15 +140,21 @@ def test_live_respects_snooze_and_alerts_none(tmp_path):
     silenced = FakeContainer("hushed", labels={**OFF, "autogatus.alerts": "none"})
     rig = Rig(tmp_path, [snoozed, silenced])
     cycle = rig.tick()
-    for name in ("young", "hushed"):
-        decl = cycle.ext(name)
-        assert decl is not None
-        assert "alerts" not in decl, name
-        assert "enabled" not in decl, name
-        pushes = cycle.pushes_for(f"{name}_{name}")
-        assert len(pushes) == 1
-        assert pushes[0].success is False
-        assert pushes[0].error.startswith(f"{DRIFT_PREFIX}running")
+    # C27: the snoozed container keeps its alerts, and its failing verdict is
+    # held back instead of pushed.
+    young = cycle.ext("young")
+    assert young is not None
+    assert young.get("alerts")
+    assert "enabled" not in young
+    assert cycle.pushes_for("young_young") == []
+    hushed = cycle.ext("hushed")
+    assert hushed is not None
+    assert "alerts" not in hushed
+    assert "enabled" not in hushed
+    pushes = cycle.pushes_for("hushed_hushed")
+    assert len(pushes) == 1
+    assert pushes[0].success is False
+    assert pushes[0].error.startswith(f"{DRIFT_PREFIX}running")
 
 
 def test_parked_to_ran_on_failed_start(tmp_path):

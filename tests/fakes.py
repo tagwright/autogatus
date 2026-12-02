@@ -547,5 +547,17 @@ def run_no_label_fleet(tmp_path, push_interval: float | None = None) -> list[dic
     return records
 
 
+def drop_snooze_alerts(doc: dict) -> dict:
+    """b4's golden holds ``fresh`` (snoozed) without the alerts b4 stripped while
+    it was snoozed. C27 stopped stripping them, so the one difference between the
+    golden and today's file is that row's alerts block. This asserts it is there
+    and removes it, so the rest of the file is compared to the golden unedited."""
+    for d in doc["external-endpoints"]:
+        if d["name"] == "fresh":
+            assert d.get("alerts"), "a snoozed container keeps its alerts (C27)"
+            del d["alerts"]
+    return doc
+
+
 def dump_golden(records) -> str:
     return json.dumps({"cycles": records}, indent=2, sort_keys=True) + "\n"

@@ -370,7 +370,7 @@ def test_golden_with_push_every_cycle(tmp_path):
     import pathlib
 
     import yaml
-    from fakes import run_no_label_fleet
+    from fakes import drop_snooze_alerts, run_no_label_fleet
 
     golden = json.loads(
         (pathlib.Path(__file__).parent / "golden" / "no_label_fleet.json").read_text()
@@ -380,7 +380,7 @@ def test_golden_with_push_every_cycle(tmp_path):
     records = run_no_label_fleet(tmp_path, push_interval=0)
     assert len(records) == len(golden) == 2
     for got, want in zip(records, golden, strict=True):
-        doc = yaml.safe_load(got["file"])
+        doc = drop_snooze_alerts(yaml.safe_load(got["file"]))
         doc["external-endpoints"] = [d for d in doc["external-endpoints"] if d["name"] not in added]
         assert doc == yaml.safe_load(want["file"])
         assert [p for p in got["pushes"] if p[0] not in keys] == want["pushes"]
@@ -560,3 +560,115 @@ def test_summary_counts_held_back_as_unchanged(tmp_path, caplog):
     assert summary == ["reconcile: 4 monitored, 2 pushed, 2 unchanged, 0 failed, config written"], (
         summary
     )
+
+
+# --- snooze at push time (C27, B5-F4) ---
+
+SNOOZE = "autogatus.snooze"
+CHECK_TIMED_OUT = Verdict(False, "probe failed", None)
+
+
+def _ago(seconds: float) -> str:
+    from datetime import datetime, timedelta, timezone
+
+    t = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.%f000Z")
+
+
+def test_snooze_never_rewrites(tmp_path, caplog):
+    # C27. The file is the same whether the container is snoozed or not, alerts
+    # included, so a restart of a snoozed container rewrites nothing. A failing
+    # verdict is held back while it is snoozed, a success goes by the push rule,
+    # the store keeps the real verdict, and the held verdict counts as unchanged.
+    caplog.set_level(logging.DEBUG, logger="autogatus")  # a quiet summary is DEBUG
+    svc = FakeContainer("svc", labels={SNOOZE: "10m"}, started_at=_ago(3600))
+    rig = Rig(tmp_path, [svc])
+    assert rig.monitor is not None and rig.store is not None
+    key = _key("svc")
+    settled = rig.tick()
+    assert settled.pushes_for(key)  # never pushed: a success goes by the rule
+    assert settled.ext("svc").get("alerts")
+    assert not rig.monitor._snoozed(svc)
+
+    # The container restarts and crashes inside its window.
+    svc.set_state("exited", started_at=_ago(5), exit_code=1)
+    assert rig.monitor._snoozed(svc)
+    caplog.clear()
+    snoozed = rig.tick()
+    assert snoozed.text == settled.text  # the same file, alerts included
+    assert snoozed.pushes_for(key) == []  # the failing verdict is held back
+    assert rig.store.get(key)["verdict"].success is False  # the store is honest
+    # Held is unchanged, never a failure: the cycle stays on the quiet line.
+    summary = [m for m in _messages(caplog) if m.startswith("reconcile:")]
+    assert summary == ["reconcile: 1 monitored, 0 pushed (no change)"], summary
+    assert rig.tick().pushes_for(key) == []  # and again next cycle
+    # Beside a config write the held verdict is reported as unchanged.
+    caplog.clear()
+    rig.client.fleet.append(FakeContainer("other"))
+    rig.tick()
+    summary = [m for m in _messages(caplog) if m.startswith("reconcile:")]
+    assert summary == ["reconcile: 2 monitored, 1 pushed, 1 unchanged, 0 failed, config written"]
+    rig.client.fleet.pop()
+    rig.tick()
+
+    # A success while snoozed goes out when the push rule says so.
+    svc.set_state("running", started_at=_ago(5))
+    assert rig.monitor._snoozed(svc)
+    assert rig.tick().pushes_for(key) == []  # the push rule: same as the last push
+    svc.attrs["State"]["Health"] = {"Status": "starting", "Log": []}
+    sent = rig.tick().pushes_for(key)  # its text changed, so the rule pushes it
+    assert len(sent) == 1 and sent[0].success is True
+
+    # The window ends: a failing verdict is pushed again, the file unchanged.
+    svc.set_state("exited", started_at=_ago(5000), exit_code=1)
+    assert not rig.monitor._snoozed(svc)
+    after = rig.tick()
+    assert after.text == settled.text
+    assert after.pushes_for(key)[0].success is False
+
+
+def test_snooze_holds_a_failing_check_push(tmp_path, monkeypatch):
+    # The same holds for a check: its declaration keeps its alerts and its failing
+    # verdict waits out the window.
+    monkeypatch.setattr(monitor_mod, "run_check", lambda *a, **k: CHECK_TIMED_OUT)
+    svc = FakeContainer("svc", labels={SNOOZE: "10m", PROBE: "true"}, started_at=_ago(5))
+    rig = Rig(tmp_path, [svc], push_interval=0)
+    first = rig.tick()
+    assert first.pushes_for("svc_svc-probe") == []
+    assert first.ext("svc-probe").get("alerts")
+    assert rig.store.get("svc_svc-probe")["verdict"].success is False
+    # Out of its window the same failing check is pushed.
+    svc.attrs["State"]["StartedAt"] = _ago(5000)
+    rig.monitor._check_last_run.clear()
+    assert rig.tick().pushes_for("svc_svc-probe")[0].success is False
+
+
+def test_snooze_window_at_heartbeat_warns_once(tmp_path, caplog, monkeypatch):
+    # C27. A window at or above an endpoint's heartbeat warns once per (container,
+    # endpoint): the liveness heartbeat is 90 s, a check's is three runs (45 s here).
+    monkeypatch.setattr(monitor_mod, "run_check", RunCheckSpy())
+    caplog.set_level(logging.WARNING, logger="autogatus")
+    long = FakeContainer("long", labels={SNOOZE: "2m", PROBE: "true"})
+    short = FakeContainer("short", labels={SNOOZE: "30s", PROBE: "true"})
+    plain = FakeContainer("plain", labels={PROBE: "true"})
+    edge = FakeContainer("edge", labels={SNOOZE: "90s"})  # exactly the heartbeat
+    rig = Rig(tmp_path, [long, short, plain, edge], push_interval=0)
+
+    def warns():
+        return [m for m in _messages(caplog) if "heartbeat" in m and SNOOZE in m]
+
+    for _ in range(3):
+        rig.tick()
+    found = warns()
+    assert len(found) == 3, found  # long's liveness and check, and edge's, once each
+    assert any(m.startswith("edge_edge on edge:") for m in found)
+    assert any(m.startswith("long_long on long:") for m in found)
+    assert any("long_long-probe" in m for m in found)
+    assert not any("short" in m or "plain" in m for m in found)
+    # The record follows the containers: one that goes and comes back warns again.
+    rig.client.fleet = [short, plain]
+    rig.tick()
+    rig.client.fleet = [long, short, plain, edge]
+    caplog.clear()
+    rig.tick()
+    assert len(warns()) == 3

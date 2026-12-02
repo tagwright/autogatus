@@ -182,6 +182,11 @@ class ContainerMonitor:
         self._cycle = 0
         self._push_state: dict[str, _PushState] = {}
         self._live_keys: set[str] = set()
+        # Keys whose container is snoozed this cycle: a failing verdict for one
+        # is held back at push time (C27). The WARN for a window at or above the
+        # heartbeat is kept once per (container, endpoint).
+        self._snoozed_keys: set[str] = set()
+        self._warned_snooze: set[tuple] = set()
         # Each container's CPU counters from the last cycle that read them, by
         # container id, so CPU percent is the change since then (C24).
         self._cpu_prev: dict[str, tuple] = {}
@@ -322,20 +327,49 @@ class ContainerMonitor:
             fail_on_unhealthy=self.thresholds.fail_on_unhealthy,
         )
 
+    def _snooze_window(self, container) -> float:
+        """The container's autogatus.snooze window in seconds, 0 when it has none."""
+        val = (container.labels or {}).get(SNOOZE_LABEL)
+        if not val or str(val).strip().lower() in {"", "none", "0"}:
+            return 0.0
+        return parse_duration_seconds(
+            val, 0.0, source=f"{SNOOZE_LABEL} on {container.name}", owner=container.name
+        )
+
     def _snoozed(self, container) -> bool:
         """True while a container's uptime is under its autogatus.snooze window,
         so a deploy or restart does not page during the settling period."""
-        val = (container.labels or {}).get(SNOOZE_LABEL)
-        if not val or str(val).strip().lower() in {"", "none", "0"}:
-            return False
-        window = parse_duration_seconds(
-            val, 0.0, source=f"{SNOOZE_LABEL} on {container.name}", owner=container.name
-        )
+        window = self._snooze_window(container)
         if window <= 0:
             return False
         state = (getattr(container, "attrs", None) or {}).get("State", {}) or {}
         up = _uptime_seconds(state.get("StartedAt", ""))
         return up is not None and up < window
+
+    def _hold_while_snoozed(self, c, key: str, heartbeat: str) -> None:
+        """Snooze acts at push time (C27, B5-F4): the declaration is never
+        changed, and while the container is snoozed a failing verdict for this
+        key is held back (``push_all``). A window at or above the endpoint's
+        heartbeat lets the heartbeat expire inside it, so that is a WARN, once
+        for each (container, endpoint)."""
+        window = self._snooze_window(c)
+        if window <= 0:
+            return
+        beat = (go_duration_ns(heartbeat) or 0) / 1e9
+        tag = (c.name, key)
+        if beat and window >= beat and tag not in self._warned_snooze:
+            self._warned_snooze.add(tag)
+            logger.warning(
+                "%s on %s: %s %gs is at least the heartbeat %gs, so Gatus can report "
+                "no update received while failing pushes are held back",
+                key,
+                c.name,
+                SNOOZE_LABEL,
+                window,
+                beat,
+            )
+        if self._snoozed(c):
+            self._snoozed_keys.add(key)
 
     def _apply_latch(self, name, health, prev_restart, verdict):
         """Arm a latch on a point-in-time event (OOM or a restart bump) and, while
@@ -401,8 +435,10 @@ class ContainerMonitor:
             # nobody.
             decl["enabled"] = False
         else:
-            # While snoozed, still push status but leave off the alerts block.
-            requested = [] if self._snoozed(c) else self._alerts_for(c)
+            # Snooze never changes the declaration (C27): failing pushes are
+            # held back at push time instead.
+            self._hold_while_snoozed(c, key, self.heartbeat_interval)
+            requested = self._alerts_for(c)
             alerts = (
                 filter_alerts(requested, allowlist, key) if allowlist is not None else requested
             )
@@ -479,7 +515,8 @@ class ContainerMonitor:
         if frozen:
             decl["enabled"] = False
         else:
-            requested = [] if self._snoozed(c) else (chk.alerts or [])
+            self._hold_while_snoozed(c, key, heartbeat)
+            requested = chk.alerts or []
             alerts = (
                 filter_alerts(requested, allowlist, key) if allowlist is not None else requested
             )
@@ -566,6 +603,7 @@ class ContainerMonitor:
         self._collisions.begin()
         self._cycle += 1
         self._live_keys = set()
+        self._snoozed_keys = set()
 
         # The autogatus.offline class of every container, read fresh each cycle
         # from the label and Docker's own state. Nothing about it is remembered.
@@ -744,6 +782,7 @@ class ContainerMonitor:
         self._warned_inflight &= declared_keys
         self._late &= declared_keys
         self._warned_capped = {t for t in self._warned_capped if t[0] in present}
+        self._warned_snooze = {t for t in self._warned_snooze if t[0] in present}
         if not defer:
             push_verdicts.extend(self.run_checks())
         return declarations, push_verdicts
@@ -880,6 +919,11 @@ class ContainerMonitor:
         self.last_held = 0
         todo: list[tuple[str, Verdict, bool]] = []
         for key, v in verdicts:
+            if key in self._snoozed_keys and not v.success:
+                # Snoozed (C27): a failing verdict waits out the window. It is
+                # not recorded, so it is due when the window ends.
+                self.last_held += 1
+                continue
             live = key in self._live_keys
             if live and not self._push_due(key, v):
                 self.last_held += 1

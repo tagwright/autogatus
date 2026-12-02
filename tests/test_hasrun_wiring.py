@@ -18,7 +18,7 @@ import logging
 import pathlib
 
 import yaml
-from fakes import OLD_START, FakeContainer, Rig, run_no_label_fleet
+from fakes import OLD_START, FakeContainer, Rig, drop_snooze_alerts, run_no_label_fleet
 
 from autogatus.offline import OFFLINE_LABEL
 
@@ -337,7 +337,7 @@ def test_has_run_adds_only_stopped_rows(tmp_path):
     golden = json.loads(GOLDEN.read_text())["cycles"]
     assert len(records) == len(golden) == 2
     for got, want in zip(records, golden, strict=True):
-        doc = yaml.safe_load(got["file"])
+        doc = drop_snooze_alerts(yaml.safe_load(got["file"]))
         assert {d["name"] for d in doc["external-endpoints"]} >= STOPPED_ROWS
         doc["external-endpoints"] = [
             d for d in doc["external-endpoints"] if d["name"] not in STOPPED_ROWS
