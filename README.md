@@ -59,6 +59,25 @@ A container is ignored unless it sets `gatus.enable=true`. Each endpoint gets an
 
 Conditions pass through to Gatus untouched, so anything Gatus understands (`[BODY].x`, `[CERTIFICATE_EXPIRATION]`, and the rest) works. Provider selection is covered under Alert routing.
 
+**Invalid labels are skipped, not passed on.** A bad value in the generated file can make Gatus refuse the whole config, and Gatus exits on an invalid reload. So autogatus checks each endpoint against the rules Gatus applies, and skips an endpoint that Gatus would refuse. It logs one WARN per container, endpoint and reason for as long as the cause lasts, and the container's other endpoints are written as usual. The checks are:
+
+- the name is not empty, and the name and group hold no `"` or `\`
+- a tier-1 URL starts with a scheme Gatus knows (`http`, `https`, `tcp`, `udp`, `sctp`, `icmp`, `tls`, `starttls`, `grpc`, `grpcs`, `ws`, `wss` or `ssh`) and parses as a URL, and the method, if set, is a valid HTTP method
+- there is at least one condition (the default counts), and every condition has the `<value> <comparator> <value>` shape Gatus requires
+- `interval` is a Go duration above zero and at most 30 days, and at least 5 minutes when a condition uses a domain-expiration placeholder
+- an alert's `failure-threshold` and `success-threshold` are integers, `enabled` and `send-on-resolved` are booleans, and a non-zero `minimum-reminder-interval` is a duration from 5m to 720h. A bad or unknown alert subfield is dropped with a WARN and the endpoint is kept
+- a liveness or check endpoint has a heartbeat of at least 10 seconds
+
+A missing `gatus.<id>.url` skips that one endpoint and no longer the whole container.
+
+**Durations.** Every duration autogatus reads must be finite, non-negative and at most 30 days. Anything else uses the default and logs one WARN naming where the value came from. A check `timeout` over 60 seconds is capped at 60 seconds with a WARN (see Checks).
+
+**Collisions.** Gatus keys each endpoint by group and name, folded the way Gatus folds them (lowercased, with `/ _ . , space # + &` each replaced by `-`), and refuses a config where two endpoints share a key. autogatus checks the generated file across both tiers. When two endpoints collide, the survivor is the tier-1 endpoint over any auto-monitored one, then the lower container name (in code point order, so uppercase sorts first), then the lower `gatus.<id>` within one container, then the liveness endpoint before checks. The loser is skipped with `skipped <group>/<name> on <container>: Gatus key <key> is already used by <group>/<name> on <container>`. This covers names that differ only in case, a container named like a labeled endpoint (`whoami` beside `gatus.whoami.url`), and names that fold alike (`foo_bar` and `foo-bar`).
+
+**Dollar signs.** Gatus expands `$VAR` and `${VAR}` from its own environment across the whole config. autogatus writes every `$` it gets from a label as `$$`, so a literal `$` in a name, condition, header or body reaches Gatus as a `$`. A `${VAR}` in a label is no longer expanded by Gatus, so it cannot read Gatus's environment. If you relied on that, put the variable in your own base config instead.
+
+**Unread keys.** A `gatus.*` label that autogatus does not read never reaches Gatus, which used to be silent. Now each one logs a WARN once per container and key: `unconsumed label <key> on <container> (endpoint <group>/<name>): autogatus does not read it, so Gatus never sees it`. It is `endpoint none` for a key under no endpoint. A typo shows up in the log, and the written file is not changed. Gatus endpoint fields that have no label (client settings, DNS, UI, maintenance windows) are not supported.
+
 ## Monitoring every container
 
 Labels cover the services you can probe. Most containers have nothing to probe, though: workers, cron jobs, sidecars, DNS helpers. The one signal they all share is their Docker state. Set `AUTOGATUS_MONITOR_CONTAINERS=true` and autogatus reads that state for every container and pushes it to Gatus as an [external endpoint](https://github.com/TwiN/gatus#external-endpoints). Nothing to label, no container to recreate.
@@ -73,7 +92,13 @@ autogatus sets a Gatus heartbeat on each endpoint. If autogatus stops pushing, t
 
 **Grouping.** A Compose project holds many logical stacks under one project name, so pass a `{service: stack}` map with `AUTOGATUS_STACK_MAP` to group endpoints by stack. Unmapped services fall back to the container name.
 
-**What gets monitored.** autogatus starts watching a container once it has seen it running, so a crash or a stop becomes a failure (the heartbeat backs this up). A one-shot that ran and exited before autogatus ever saw it is left alone, and a removed container drops off. A container labeled `autogatus.offline=true` is always declared, even one autogatus never saw running (see Stopped on purpose below). Skip noise globally with `AUTOGATUS_EXCLUDE` (default `autogatus,claude-code`), or opt a single container out with the label `autogatus.enable=false`. Watch the polarity: `gatus.enable=true` opts a container *into* tier-1 probed endpoints, `autogatus.enable=false` opts it *out* of tier-2 auto monitoring. A container you opt out can still declare `autogatus.check.<id>.*` checks, since those are a separate, deliberate opt-in and keep running.
+**What gets monitored.** autogatus reads Docker's own state each cycle and remembers nothing between cycles, so the answer is the same after an autogatus or host restart. A container is monitored when it is running, when it has run at some point (Docker records a start time that a stop never clears), or when its start failed (status `created` with an error). A container that was created and never started is not monitored. A removed container drops off, and Gatus drops its history with it. A stopped service that has run keeps its endpoint and fails, with the heartbeat as a backstop.
+
+**Finished jobs.** A one-shot that ran and exited cleanly is done, not down. That means status `exited`, exit code 0, no error, not OOM-killed, and a restart policy of `no` or `on-failure`. A done container keeps its endpoint and its alerts, is pushed a success whose text starts `completed: exited (0), restart policy <policy>`, and logs one INFO line `<name> finished (exited 0, restart policy <policy>), shown as completed`. If the job later fails, the alert fires, and when it completes again Gatus can send its resolved message. Any other stopped container that has run is down, including one with restart policy `always` or `unless-stopped` that exited 0. Docker has no field that tells a stop from an exit, so a `restart: no` service you stopped by hand with exit code 0 also reads as completed. A start that failed (for example a compose recreate with a bad command) stays declared and pages, with `created` in its text.
+
+**Auto-removed containers.** A container started with `--rm` (Docker's `AutoRemove`) gets no liveness endpoint, since it is made to disappear and each one would rewrite the config and restart Gatus. autogatus logs one INFO line per container id, `<name> skipped (auto-remove), label autogatus.enable=true to monitor it`. Set `autogatus.enable=true` on such a container to monitor it. Its `gatus.*` endpoints and `autogatus.check.<id>` checks are unaffected.
+
+Skip noise globally with `AUTOGATUS_EXCLUDE` (default `autogatus,claude-code`, matched as a substring of the container name), or opt a single container out with the label `autogatus.enable=false`. A container labeled `autogatus.offline=true` is always declared, even one that never started (see Stopped on purpose below). Watch the polarity: `gatus.enable=true` opts a container *into* tier-1 probed endpoints, `autogatus.enable=false` opts it *out* of tier-2 auto monitoring, and `autogatus.enable=true` opts an auto-removed container in. A container you opt out can still declare `autogatus.check.<id>.*` checks, since those are a separate, deliberate opt-in and keep running.
 
 **Stopped on purpose.** A stop is a failure, so stopping a service on purpose pages like a crash would. To say the stop is intended, label the service in its own compose file and park it:
 
@@ -98,11 +123,15 @@ Drift shows on the liveness endpoint only. A live container's checks run and ale
 
 **Thresholds.** Memory pressure and restart loops fail by default, since both mean the container is about to fall over. CPU is reported but never fails on its own unless you set `AUTOGATUS_CPU_THRESHOLD`. A container can run hot for a while without being broken.
 
-**Per-container tuning.** The global thresholds are wrong for at least one container in every homelab, a JVM or a transcoder that sits high on purpose. Override them on that one container with `autogatus.mem-threshold` or `autogatus.cpu-threshold` (a percent, or `none` to disable that threshold for the container). During a deploy or a restart, `autogatus.snooze=2m` suppresses that container's alerts, and its checks' alerts, until its uptime passes the window, so a settling service does not page. Status is still pushed the whole time, only the alerting waits.
+**Per-container tuning.** The global thresholds are wrong for at least one container in every homelab, a JVM or a transcoder that sits high on purpose. Override them on that one container with `autogatus.mem-threshold` or `autogatus.cpu-threshold` (a percent, or `none` to disable that threshold for the container). During a deploy or a restart, `autogatus.snooze=2m` holds back that container's failing pushes, and its checks' failing pushes, until its uptime passes the window, so a settling service does not page. The declaration is the same snoozed or not, alerts included, so snoozing never rewrites the config or restarts Gatus. A success is pushed as usual, the held failure is pushed once the window ends, and the detail view always shows the real verdict. If the window is at least an endpoint's heartbeat, Gatus can still report `no update received` and page during it, so autogatus logs one WARN per container and endpoint.
 
 **Point-in-time failures.** A restart or an OOM kill shows for one cycle and then recovers, which on its own would never cross Gatus's default failure-threshold of 3. autogatus latches such an event failing for `AUTOGATUS_FAILURE_LATCH` cycles (default 3) so the alert fires. Continuous failures like memory pressure or a stopped container already persist and are not latched.
 
-Gatus holds three things per endpoint: availability history, one graphed number, and a status string. That is the ceiling here. For real CPU, memory, and network time series with graphs, put Prometheus in front of a metrics exporter fed by the same stats autogatus already collects. That exporter is planned. Gatus stays the status layer.
+**Push volume.** autogatus does not push every container every cycle. A liveness verdict is pushed when it is failing, for 10 cycles after the last failure, when its success flag or text changes (the `cpu=` and `mem=` figures do not count), when the last push to that key failed, when it has never been pushed by this process, and otherwise as a keepalive once `AUTOGATUS_PUSH_INTERVAL` has passed since the last accepted push. Check results are pushed once per run. Because Gatus graphs the headline metric only when it receives a push, that graph has a point per pushed cycle and not per cycle. Set `AUTOGATUS_PUSH_INTERVAL=0` to push every cycle.
+
+**Push phase.** Pushes go out from a pool of 8 workers. The phase has a deadline, the larger of `AUTOGATUS_PUSH_TIMEOUT` and a quarter of the heartbeat. Pushes not sent by then are counted as failed, logged in one WARN `push deadline reached after <s>s, <n> pushes not sent`, and tried again next cycle. Liveness verdicts are pushed before any check runs, so a slow check delays none of them.
+
+Gatus holds three things per endpoint: availability history, one graphed number, and a status string. That is the ceiling here, and Gatus stays the status layer. For CPU, memory, and network time series with graphs, run a metrics tool such as Prometheus beside it.
 
 ## Detail view
 
@@ -154,7 +183,7 @@ Add checks to a container with `autogatus.check.<id>.*` labels:
 | `autogatus.check.<id>.name` | Endpoint name (default `<container>-<id>`) |
 | `autogatus.check.<id>.group` | Dashboard group (default the container's stack) |
 | `autogatus.check.<id>.interval` | How often the check runs (default the resync interval). The endpoint heartbeat is derived from it |
-| `autogatus.check.<id>.timeout` | Check timeout, a duration (default `5s`) |
+| `autogatus.check.<id>.timeout` | Check timeout, a duration (default `5s`, capped at 60s) |
 | `autogatus.check.<id>.alert-description` | Alert description (old key `description` is deprecated and removed at 1.0) |
 | `autogatus.check.<id>.alerts` | Gatus providers, shorthand or structured, same routing as everything else |
 
@@ -178,6 +207,8 @@ A TCP check against a service on a network autogatus shares:
 
 Exec runs commands inside your containers, and a `:ro` socket mount does not stop it, because the exec API ignores the mount flag. So exec stays off until you turn it on in two places: the per-container label and a global `AUTOGATUS_ENABLE_EXEC=true` (default off). With the global flag off, exec labels are ignored and logged once, while tcp checks keep working. Turn it on only if you trust the labels on your containers.
 
+A check timeout over 60 seconds is capped at 60 seconds, with one WARN per container and check. The cycle waits for its checks no longer than the largest timeout among them plus one second. A check still running then is not waited for, and its result is pushed on a later cycle, so one slow check holds up no liveness push.
+
 A tcp check dials from autogatus's own network position, so autogatus has to share a Docker network with the target. Exec has no such constraint, since it goes over the Docker API rather than the network.
 
 A check on a parked container (see Stopped on purpose) does not run. It stays declared, disabled and with no alerts, and nothing is pushed to it. It runs on the first cycle after the container stops being parked. This holds when the container is excluded or opted out with `autogatus.enable=false` too.
@@ -195,10 +226,10 @@ A check on a parked container (see Stopped on purpose) does not run. It stays de
 | `AUTOGATUS_MONITOR_CONTAINERS` | `false` | Enable container monitoring (Tier 2) |
 | `AUTOGATUS_GATUS_URL` | `http://gatus:8080` | Gatus base URL for pushes |
 | `AUTOGATUS_PUSH_TOKEN` | *(generated)* | Bearer token, auto-generated and persisted if unset |
-| `AUTOGATUS_PUSH_TIMEOUT` | `15s` | How long to wait on a single push, a duration |
+| `AUTOGATUS_PUSH_TIMEOUT` | `15s` | How long to wait on a single push, a duration. It also sets the push phase deadline, the larger of it and a quarter of the heartbeat |
 | `AUTOGATUS_STACK_MAP` | *(none)* | Path to a `{service: stack}` YAML for grouping |
 | `AUTOGATUS_HEADLINE_METRIC` | `mem_used_mb` | Graphed metric: `mem_used_mb`, `mem_percent`, or `cpu_percent` |
-| `AUTOGATUS_HEARTBEAT_INTERVAL` | `90s` | No push within this and Gatus marks the container down |
+| `AUTOGATUS_HEARTBEAT_INTERVAL` | `90s` | No push within this and Gatus marks the container down. A Go duration from 10s to 720h. An invalid value falls back to `90s` with a WARN at startup |
 | `AUTOGATUS_PUSH_INTERVAL` | a quarter of the heartbeat | How long a liveness push may be held back while nothing changes. A failing container is pushed every cycle and for 10 cycles after, and any change is pushed at once. `0` pushes every cycle. A value at or above the heartbeat is clamped to a quarter of it with a warning. Gatus graphs the headline metric only on cycles that push |
 | `AUTOGATUS_MEM_THRESHOLD` | `95` | Fail over this % of memory limit (blank or `none` disables) |
 | `AUTOGATUS_CPU_THRESHOLD` | *(disabled)* | Fail over this CPU % if set |
@@ -212,7 +243,13 @@ A check on a parked container (see Stopped on purpose) does not run. It stays de
 
 ## Behavior notes
 
-autogatus only lists containers and reads their labels and stats, so mount the socket read-only. The generated file is rewritten only when its meaningful content changes, since the timestamp header is left out of the comparison, so an idle cluster never makes Gatus reload. Writes go to a temp file and are renamed into place, so Gatus never reads a half-written config. A container with a malformed label is logged and skipped, and the rest of the reconcile carries on.
+autogatus only lists containers and reads their labels and stats, so mount the socket read-only. The generated file is rewritten only when its meaningful content changes, since the timestamp header is left out of the comparison, so an idle cluster never makes Gatus reload. Writes go to a temp file and are renamed into place, so Gatus never reads a half-written config. A container with a malformed label is logged and skipped, and the rest of the reconcile carries on. An error while building one container's endpoints is caught and logged at WARN with the container's name, and every other container is still written and pushed.
+
+If the generated file cannot be written, autogatus logs an ERROR each cycle it fails, naming the path and the error, keeps the last file, and still pushes that cycle's verdicts so Gatus keeps its loaded endpoints alive. The cycle summary then ends `config write FAILED`.
+
+A push to a key that Gatus answers with 404 more than 60 seconds after the key was written means Gatus did not load the endpoint. autogatus logs that at WARN once per key until a push succeeds. A 404 inside the first 60 seconds is normal, since Gatus reads the file at its next config check, and stays at DEBUG.
+
+The key Gatus files a push under differs from the group and name for some characters, and Gatus answers a push to a mis-keyed URL with 404 forever. autogatus pushes only to keys whose characters a real Gatus v5.36.0 has been shown to accept (`a-z`, `0-9` and ``!$'()*-:;=@_~``, after Gatus's own folding). A liveness or check endpoint whose key holds any other character, such as `%` or a non-ASCII letter, is skipped with a WARN naming the characters, and is never declared or pushed.
 
 ## Logging
 
@@ -221,7 +258,7 @@ One `autogatus` logger, two formats set by `AUTOGATUS_LOG_FORMAT`:
 - **text** (default): `2026-01-01T00:00:00.000+00:00 autogatus INFO message`
 - **json**: one object per line with `timestamp`, `level`, `logger`, `message`, and any extras (access logs add `http_method`, `http_status`, `duration_ms`). Send it to any aggregator.
 
-Both respect `AUTOGATUS_LOG_LEVEL`, and third-party libraries are held at WARNING so they do not bury autogatus's own output. A healthy run at INFO stays quiet: the per-cycle line (`reconcile: N monitored, P pushed, F failed`) prints only when the config changes or a push fails, and the rest of the cycle detail sits at DEBUG.
+Both respect `AUTOGATUS_LOG_LEVEL`, and third-party libraries are held at WARNING so they do not bury autogatus's own output. A healthy run at INFO stays quiet: the per-cycle line (`reconcile: N monitored, P pushed, F failed`, with `, U unchanged` after the pushed count when the push rule held back U verdicts) prints only when the config changes or a push or write fails, and the rest of the cycle detail sits at DEBUG.
 
 The `/details` view logs each request (method, path, status, duration) through the same logger, and `AUTOGATUS_ACCESS_LOG_LEVEL=OFF` silences it. The push token is registered as a redacted value, so it shows up as `***REDACTED***` in every log line even if it reaches a message. Under Docker, cap the log size with a `logging:` block on the service (json-file, `max-size`, `max-file`), which the example compose does.
 

@@ -87,9 +87,9 @@ def classify(labels, attrs) -> str:
     """One of ``none``, ``parked``, ``live`` or ``ran`` for a container.
 
     ``attrs`` is the container's ``docker inspect`` output. Only a container
-    that is declared offline is ever anything but ``none``, and only one whose
-    state shows it was never started is ``parked``, so anything this cannot
-    read stays monitored.
+    that is declared offline is ever anything but ``none``, and only one that
+    has not run (``lifecycle.has_run`` is false, so no process was ever started)
+    is ``parked``, so anything this cannot read stays monitored.
     """
     if not is_declared(labels):
         return NONE

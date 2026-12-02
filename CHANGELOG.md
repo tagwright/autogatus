@@ -1,5 +1,43 @@
 # Changelog
 
+## v00.01.00b5
+
+Hardening, performance and test coverage. Two changes are visible in your Gatus setup: a literal `$` now reaches Gatus as a `$`, and a container started with `--rm` is no longer monitored unless it carries `autogatus.enable=true`.
+
+### Fixed
+
+- One bad label no longer takes Gatus down for the whole fleet. autogatus checks every endpoint against the rules Gatus applies (name and group characters, URL scheme and parse, HTTP method, condition shape, interval, alert fields, heartbeat) and skips an endpoint Gatus would refuse, with one WARN per container, endpoint and reason. A missing `gatus.<id>.url` skips that endpoint and no longer the whole container.
+- An `inf`, `nan`, negative or huge duration in a label or environment variable no longer aborts every cycle. Durations must be finite, at most 30 days and not negative, else the default is used with a WARN. A non-zero alert `minimum-reminder-interval` must be 5m to 720h, else the field is dropped with a WARN.
+- A duplicate Gatus key no longer panics Gatus. Collisions are resolved across both tiers and the loser is skipped with a WARN naming both endpoints. The old warning that one overwrites the other is gone.
+- Endpoints whose names Gatus keys differently from autogatus no longer page as down forever. autogatus now computes Gatus's key exactly, and skips, with a WARN, an auto-monitored endpoint whose key holds a character no real Gatus has been shown to accept. A push that Gatus answers with 404 more than 60 seconds after the key was written is now a WARN, once per key.
+- A stopped container that has run is no longer dropped after an autogatus or host restart. Eligibility is read from Docker's state each cycle and nothing is remembered. A one-shot that exited 0 under restart policy `no` or `on-failure` is shown as completed, not down. A start that failed stays declared and pages.
+- A failed config write is logged at ERROR every cycle, keeps the last file, still pushes the cycle's verdicts, and marks the cycle summary `config write FAILED`.
+- An error while building one container's endpoints is caught and logged with the container's name, and every other container is still written and pushed.
+- Snooze no longer rewrites the config and restarts Gatus. A snoozed container keeps its alerts, and its failing pushes are held back until the window ends. A snooze window at or above an endpoint's heartbeat logs a WARN, because Gatus can report no update and page during it.
+- An invalid `AUTOGATUS_HEARTBEAT_INTERVAL` falls back to `90s` with a WARN at startup.
+
+### Changed
+
+- **A literal `$` now reaches Gatus as `$`.** autogatus writes every `$` from a label as `$$`, so a price in a name no longer goes through Gatus's environment expansion. A `${VAR}` in a label is no longer expanded from Gatus's environment, which closes a way for a label to read Gatus's secrets.
+- **A `--rm` container gets no liveness endpoint.** It is skipped with one INFO line per container id, and `autogatus.enable=true` opts it back in. Its `gatus.*` endpoints and checks are unchanged. This stops churn from short-lived containers rewriting the config and restarting Gatus.
+- An unread `gatus.*` label now logs one WARN per container and key, `unconsumed label ...`. The written file is not changed.
+- A bad or unknown alert subfield is dropped with a WARN. An alert option Gatus adds later needs an autogatus change before a label can set it.
+- Stats are read with a one-shot call, which took about 1.2 s a cycle against a fake Docker API sized like a 130-container fleet, where the old call took about 16 s. CPU percent is now measured between this cycle's sample and the last one, so a container's first cycle has none and a CPU threshold cannot fire on it.
+- Liveness pushes follow a rule. A verdict is pushed when it fails, for 10 cycles after, on any change, after a failed push, and as a keepalive once `AUTOGATUS_PUSH_INTERVAL` (default a quarter of the heartbeat) has passed. `AUTOGATUS_PUSH_INTERVAL=0` pushes every cycle as before. Gatus graphs the headline metric only on cycles that push.
+- Pushes go out from a pool of 8 workers with a phase deadline, the larger of `AUTOGATUS_PUSH_TIMEOUT` and a quarter of the heartbeat. Pushes not sent by then are retried next cycle, with one WARN `push deadline reached after ...`. The cycle summary gains `, U unchanged` when the push rule held verdicts back.
+- Liveness verdicts are pushed before checks run. A check `timeout` over 60 seconds is capped at 60 seconds with a WARN, and a check that overruns the phase is pushed on a later cycle.
+- Each cycle lists containers once and shares the list between both tiers.
+- The configuration is read once into a settings object, with `AUTOGATUS_ENABLE_EXEC` winning over the old `AUTOGATUS_EXEC_CHECKS` in both directions.
+
+### Removed
+
+- The README's line promising a Prometheus exporter, and any wording that implied autogatus ships one. Gatus stays the status layer.
+
+### Tests
+
+- A whole-tool `docs/TESTING.md` labels every path `proven`, `compile-only` or `untested` per level, and a test checks that every test name and path it cites exists in the tree.
+- New contract and fault tests for the healthcheck, the exec and stats error paths, the icmp default condition, a real tcp connect, the substring `AUTOGATUS_EXCLUDE` match, and the production loop's token reuse and reconnect.
+
 ## v00.01.00b4
 
 A way to say a container is stopped on purpose, declared on the service itself.
