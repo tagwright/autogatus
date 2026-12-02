@@ -1,0 +1,1147 @@
+{
+ "gatus_image": "ghcr.io/twin/gatus:v5.36.0",
+ "image_id": "sha256:d22329045db2029aa4d150b444893d8ecf4e5ed05ea1766cf41b800240949926",
+ "repo_digests": [
+  "ghcr.io/twin/gatus@sha256:c5f210d095fa78e6efaa20ffeb14803f2ba4f10615e16a6d12087697149617f0"
+ ],
+ "recorded_at": "2026-12-02T16:06:29Z",
+ "recorder": "tests/vectors/record_gatus_validation.py",
+ "base_config": "storage:\n  type: memory\nalerting:\n  custom:\n    url: http://127.0.0.1:1/alert\n",
+ "kind": "endpoints",
+ "vectors": [
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "https://127.0.0.1:1/x?y=1#z",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: https://127.0.0.1:1/x?y=1#z\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "HTTP://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: HTTP://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "Http://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: Http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "http:/127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http:/127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "http:127.0.0.1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http:127.0.0.1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "127.0.0.1:1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: 127.0.0.1:1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "myapp:3000/health",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: myapp:3000/health\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "ftp://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: ftp://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: unknown endpoint type"
+  },
+  {
+   "field": "url",
+   "value": "tcp://127.0.0.1:1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: tcp://127.0.0.1:1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "tcp://127.0.0.1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: tcp://127.0.0.1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "tcp://127.0.0.1:abc",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: tcp://127.0.0.1:abc\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"tcp://127.0.0.1:abc\": invalid port \":abc\" after host"
+  },
+  {
+   "field": "url",
+   "value": "udp://127.0.0.1:53",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: udp://127.0.0.1:53\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "icmp://127.0.0.1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: icmp://127.0.0.1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "sctp://127.0.0.1:1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: sctp://127.0.0.1:1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "tls://127.0.0.1:443",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: tls://127.0.0.1:443\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "starttls://127.0.0.1:587",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: starttls://127.0.0.1:587\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "grpc://127.0.0.1:1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: grpc://127.0.0.1:1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "grpcs://127.0.0.1:1",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: grpcs://127.0.0.1:1\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "ws://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: ws://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "wss://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: wss://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "ssh://127.0.0.1:22",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: ssh://127.0.0.1:22\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http:///path",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http:///path\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:99999/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:99999/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:port/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:port/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:port/\": invalid port \":port\" after host"
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1:2/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1:2/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1:2/\": invalid port \":1:2\" after host"
+  },
+  {
+   "field": "url",
+   "value": "http://[::1]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[::1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[::1/\": missing ']' in host"
+  },
+  {
+   "field": "url",
+   "value": "http://[::1]x/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1]x/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[::1]x/\": invalid port \"x\" after host"
+  },
+  {
+   "field": "url",
+   "value": "http://[fe80::1%25en0]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[fe80::1%25en0]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[fe80::1%en0]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[fe80::1%en0]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[fe80::1%en0]:1/\": invalid URL escape \"%en\""
+  },
+  {
+   "field": "url",
+   "value": "http://[notipv6]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[notipv6]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[notipv6]:1/\": invalid host: ParseAddr(\"notipv6\"): unable to parse IP"
+  },
+  {
+   "field": "url",
+   "value": "http://[127.0.0.1]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[127.0.0.1]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[127.0.0.1]:1/\": invalid IP-literal"
+  },
+  {
+   "field": "url",
+   "value": "http://x[::1]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://x[::1]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://x[::1]:1/\": invalid IP-literal"
+  },
+  {
+   "field": "url",
+   "value": "http://a b/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a b/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a b/\": invalid character \" \" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/a b",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/a b\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/%zz",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/%zz\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1/%zz\": invalid URL escape \"%zz\""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/%2",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/%2\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1/%2\": invalid URL escape \"%2\""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/?q=%zz",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/?q=%zz\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/#%zz",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/#%zz\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1/#%zz\": invalid URL escape \"%zz\""
+  },
+  {
+   "field": "url",
+   "value": "http://ho%41st:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://ho%41st:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://ho%41st:1/\": invalid URL escape \"%41\""
+  },
+  {
+   "field": "url",
+   "value": "http://ho%c3%a9st:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://ho%c3%a9st:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://exämple:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: \"http://ex\\xE4mple:1/\"\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://ex_ample:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://ex_ample:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://exa{mple:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://exa{mple:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://exa{mple:1/\": invalid character \"{\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://exa\"mple:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://exa\"mple:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://user@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://user@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://us er@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://us er@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://us er@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://user:pa%zz@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://user:pa%zz@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://user:pa%zz@127.0.0.1:1/\": invalid URL escape \"%zz\""
+  },
+  {
+   "field": "url",
+   "value": "http://user:p@ss@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://user:p@ss@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u{ser@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u{ser@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u{ser@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: \"http://127.0.0.1:1/\\x7F\"\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1/\\x7f\": net/url: invalid control character in URL"
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/\u0001",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: \"http://127.0.0.1:1/\\x01\"\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1/\\x01\": net/url: invalid control character in URL"
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1\t/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: \"http://127.0.0.1:1\\t/\"\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://127.0.0.1:1\\t/\": net/url: invalid control character in URL"
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/#a\u0001b",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: \"http://127.0.0.1:1/#a\\x01b\"\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1?x",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1?x\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1?",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1?\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "tcp://127.0.0.1:1:2",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: tcp://127.0.0.1:1:2\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[::ffff:127.0.0.1]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::ffff:127.0.0.1]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[fe80::1%25]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[fe80::1%25]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[fe80::1%25]:1/\": invalid host: ParseAddr(\"fe80::1%\"): zone must be a non-empty string"
+  },
+  {
+   "field": "url",
+   "value": "http://[1:2:3:4:5:6:7:8:9]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[1:2:3:4:5:6:7:8:9]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[1:2:3:4:5:6:7:8:9]:1/\": invalid host: ParseAddr(\"1:2:3:4:5:6:7:8:9\"): trailing garbage after address (at \"9\")"
+  },
+  {
+   "field": "url",
+   "value": "http://[::1]:/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1]:/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[::1]:abc/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1]:abc/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[::1]:abc/\": invalid port \":abc\" after host"
+  },
+  {
+   "field": "url",
+   "value": "http://[::1%25%41]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1%25%41]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[::1%25%7B]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1%25%7B]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[::1%25%7B]:1/\": invalid URL escape \"%7B\""
+  },
+  {
+   "field": "url",
+   "value": "http://[::1%25%20]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1%25%20]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://[::1%25a{b]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1%25a{b]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://[::1%25a{b]:1/\": invalid character \"{\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://[::1%25a~b]:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://[::1%25a~b]:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://h%25:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://h%25:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://h%e9:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://h%e9:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://h%7e:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://h%7e:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://h%7e:1/\": invalid URL escape \"%7e\""
+  },
+  {
+   "field": "url",
+   "value": "http://u%41@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u%41@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u%zz@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u%zz@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u%zz@127.0.0.1:1/\": invalid URL escape \"%zz\""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/%e9",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/%e9\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://127.0.0.1:1/ü",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: \"http://127.0.0.1:1/\\xFC\"\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a b:1/\": invalid character \" \" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a!b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a!b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a\"b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a\"b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a#b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a#b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a$b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a$b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a%b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a%b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a%b:1/\": invalid URL escape \"%b:\""
+  },
+  {
+   "field": "url",
+   "value": "http://a&b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a&b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a'b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a'b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a(b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a(b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a)b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a)b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a*b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a*b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a+b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a+b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a,b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a,b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a-b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a-b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a.b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a.b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a/b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a/b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a:b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a:b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a:b:1/\": invalid port \":b:1\" after host"
+  },
+  {
+   "field": "url",
+   "value": "http://a;b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a;b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a<b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a<b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a=b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a=b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a>b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a>b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a?b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a?b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a@b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a@b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a[b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a[b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a[b:1/\": invalid IP-literal"
+  },
+  {
+   "field": "url",
+   "value": "http://a\\b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a\\b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a\\\\b:1/\": invalid character \"\\\\\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a]b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a]b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a^b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a^b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a^b:1/\": invalid character \"^\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a_b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a_b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://a`b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a`b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a`b:1/\": invalid character \"`\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a{b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a{b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a{b:1/\": invalid character \"{\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a|b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a|b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a|b:1/\": invalid character \"|\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a}b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a}b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://a}b:1/\": invalid character \"}\" in host name"
+  },
+  {
+   "field": "url",
+   "value": "http://a~b:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://a~b:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u!v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u!v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u\"v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u\"v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u\\\"v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u#v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u#v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u$v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u$v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u%v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u%v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u%v@127.0.0.1:1/\": invalid URL escape \"%v\""
+  },
+  {
+   "field": "url",
+   "value": "http://u&v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u&v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u'v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u'v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u(v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u(v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u)v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u)v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u*v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u*v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u+v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u+v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u,v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u,v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u-v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u-v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u.v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u.v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u/v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u/v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u:v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u:v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u;v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u;v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u<v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u<v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u<v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u=v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u=v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u>v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u>v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u>v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u?v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u?v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u@v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u@v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u[v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u[v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u[v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u\\v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u\\v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u\\\\v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u]v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u]v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u]v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u^v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u^v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u^v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u_v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u_v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "url",
+   "value": "http://u`v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u`v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u`v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u{v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u{v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u{v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u|v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u|v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u|v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u}v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u}v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: parse \"http://u}v@127.0.0.1:1/\": net/url: invalid userinfo"
+  },
+  {
+   "field": "url",
+   "value": "http://u~v@127.0.0.1:1/",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://u~v@127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "GET",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: GET\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "get",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: get\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "POST",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: POST\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "PATCH",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: PATCH\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "M-SEARCH",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: M-SEARCH\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "*",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: '*'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "method",
+   "value": "GET POST",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: GET POST\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: net/http: invalid method \"GET POST\""
+  },
+  {
+   "field": "method",
+   "value": "GE\"T",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: GE\"T\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: net/http: invalid method \"GE\\\"T\""
+  },
+  {
+   "field": "method",
+   "value": "GE(T",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: GE(T\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: net/http: invalid method \"GE(T\""
+  },
+  {
+   "field": "method",
+   "value": "GÉT",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: \"G\\xC9T\"\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: net/http: invalid method \"GÉT\""
+  },
+  {
+   "field": "method",
+   "value": "GET\t",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: \"GET\\t\"\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: net/http: invalid method \"GET\\t\""
+  },
+  {
+   "field": "method",
+   "value": "G/T",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  method: G/T\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: net/http: invalid method \"G/T\""
+  },
+  {
+   "field": "alert.failure-threshold",
+   "value": -1,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    failure-threshold: -1\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.failure-threshold",
+   "value": 0,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    failure-threshold: 0\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.failure-threshold",
+   "value": 3,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    failure-threshold: 3\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.failure-threshold",
+   "value": 9223372036854775807,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    failure-threshold: 9223372036854775807\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.failure-threshold",
+   "value": 9223372036854775808,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    failure-threshold: 9223372036854775808\n    description: d\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 15: cannot unmarshal !!int `9223372...` into int"
+  },
+  {
+   "field": "alert.success-threshold",
+   "value": -9223372036854775808,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    success-threshold: -9223372036854775808\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.success-threshold",
+   "value": -9223372036854775809,
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    success-threshold: -9223372036854775809\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  }
+ ]
+}

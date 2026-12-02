@@ -1,0 +1,706 @@
+{
+ "gatus_image": "ghcr.io/twin/gatus:v5.36.0",
+ "image_id": "sha256:d22329045db2029aa4d150b444893d8ecf4e5ed05ea1766cf41b800240949926",
+ "repo_digests": [
+  "ghcr.io/twin/gatus@sha256:c5f210d095fa78e6efaa20ffeb14803f2ba4f10615e16a6d12087697149617f0"
+ ],
+ "recorded_at": "2026-12-02T16:06:29Z",
+ "recorder": "tests/vectors/record_gatus_validation.py",
+ "base_config": "storage:\n  type: memory\nalerting:\n  custom:\n    url: http://127.0.0.1:1/alert\n",
+ "kind": "durations",
+ "vectors": [
+  {
+   "field": "endpoint.interval",
+   "value": "60s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 60s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "90s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 90s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1h30m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1h30m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1.5h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1.5h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": ".5h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: .5h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5.m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5.m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1.s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1.s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "500ms",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 500ms\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1500ms",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1500ms\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "300000ms",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 300000ms\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5000000us",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5000000us\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1µs",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: \"1\\xB5s\"\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1μs",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: \"1\\u03BCs\"\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1ns",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1ns\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "300000000000ns",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 300000000000ns\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "+5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: +5m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "-5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: -5m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "crashed",
+   "gatus_error": "panic: non-positive interval for NewTicker"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "-1s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: -1s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "crashed",
+   "gatus_error": "panic: non-positive interval for NewTicker"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "0",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '0'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "+0",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '+0'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "-0",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '-0'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "0s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 0s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "0.0s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 0.0s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "00s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 00s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "007m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 007m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1h1h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1h1h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1s1ms",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1s1ms\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1.0000000000000000001s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1.0000000000000000001s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "720h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 720h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "719h59m59s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 719h59m59s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "720h0m1s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 720h0m1s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "721h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 721h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "2562047h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 2562047h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "2562048h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 2562048h\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `2562048h` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "9223372036854775807ns",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 9223372036854775807ns\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "9223372036854775808ns",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 9223372036854775808ns\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `9223372...` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "18446744073709551616ns",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 18446744073709551616ns\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1844674...` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5 minutes",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5 minutes\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5 minutes` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5 m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5 m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5 m` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1h 30m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1h 30m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1h 30m` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5M",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5M\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5M` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5S",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5S\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5S` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5H",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5H\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5H` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5MS",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5MS\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5MS` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5sec",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5sec\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5sec` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5mins",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5mins\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5mins` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1d",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1d\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1d` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1w",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1w\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1w` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "60",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '60'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `60` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '5'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1.5",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '1.5'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1.5` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1e3s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1e3s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1e3s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1e3",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1e3\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!float `1e3` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "inf",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: inf\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `inf` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "nan",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: nan\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `nan` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "infs",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: infs\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `infs` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "-inf",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: -inf\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `-inf` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "-",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '-'\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `-` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "+",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: +\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `+` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: ''\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": ".",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: .\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `.` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": ".s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: .s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `.s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "ms",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: ms\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `ms` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "0x10s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 0x10s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `0x10s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1h30",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1h30\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1h30` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1..5s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1..5s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1..5s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5s5",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5s5\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5s5` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "--5s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: --5s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `--5s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "+-5s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: +-5s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `+-5s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1_000s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1_000s\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1_000s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "١s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: \"\\u0661s\"\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `١s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "５s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: \"\\uFF15s\"\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `５s` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "1µ",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: \"1\\xB5\"\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `1µ` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5s ",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: '5s '\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5s ` into time.Duration"
+  },
+  {
+   "field": "endpoint.interval",
+   "value": "5s\t",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: \"5s\\t\"\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 10: cannot unmarshal !!str `5s\t` into time.Duration"
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "0",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: '0'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "0s",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 0s\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "1µs",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: \"1\\xB5s\"\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid external endpoint vec_v: heartbeat interval must be at least 10 seconds"
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "9s",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 9s\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid external endpoint vec_v: heartbeat interval must be at least 10 seconds"
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "9999ms",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 9999ms\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid external endpoint vec_v: heartbeat interval must be at least 10 seconds"
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "10s",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 10s\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "-10s",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: -10s\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid external endpoint vec_v: heartbeat interval must be at least 10 seconds"
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "90s",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 90s\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "720h",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 720h\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "2562047h",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 2562047h\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "external-endpoint.heartbeat.interval",
+   "value": "30000000000s",
+   "rendered": "endpoints:\n- name: base\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\nexternal-endpoints:\n- name: v\n  group: vec\n  token: tok\n  heartbeat:\n    interval: 30000000000s\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 18: cannot unmarshal !!str `3000000...` into time.Duration"
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "0",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: '0'\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "1s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 1s\n    description: d\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: minimum-reminder-interval must be either omitted or be at least 5m"
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "4m59s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 4m59s\n    description: d\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: minimum-reminder-interval must be either omitted or be at least 5m"
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 5m\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "300s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 300s\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "-5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: -5m\n    description: d\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: minimum-reminder-interval must be either omitted or be at least 5m"
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "10m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 10m\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "720h",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 720h\n    description: d\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "field": "alert.minimum-reminder-interval",
+   "value": "10 minutes",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n  alerts:\n  - type: custom\n    minimum-reminder-interval: 10 minutes\n    description: d\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: yaml: unmarshal errors:\nline 15: cannot unmarshal !!str `10 minutes` into time.Duration"
+  }
+ ]
+}

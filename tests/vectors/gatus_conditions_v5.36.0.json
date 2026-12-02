@@ -1,0 +1,363 @@
+{
+ "gatus_image": "ghcr.io/twin/gatus:v5.36.0",
+ "image_id": "sha256:d22329045db2029aa4d150b444893d8ecf4e5ed05ea1766cf41b800240949926",
+ "repo_digests": [
+  "ghcr.io/twin/gatus@sha256:c5f210d095fa78e6efaa20ffeb14803f2ba4f10615e16a6d12087697149617f0"
+ ],
+ "recorded_at": "2026-12-02T16:06:29Z",
+ "recorder": "tests/vectors/record_gatus_validation.py",
+ "base_config": "storage:\n  type: memory\nalerting:\n  custom:\n    url: http://127.0.0.1:1/alert\n",
+ "kind": "conditions",
+ "vectors": [
+  {
+   "condition": "[STATUS] == 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS] != 500",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] != 500'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[RESPONSE_TIME] < 500",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[RESPONSE_TIME] < 500'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[RESPONSE_TIME] <= 500",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[RESPONSE_TIME] <= 500'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[RESPONSE_TIME] > 1",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[RESPONSE_TIME] > 1'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[RESPONSE_TIME] >= 1",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[RESPONSE_TIME] >= 1'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[CONNECTED] == true",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED] == true'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[BODY].status == UP",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[BODY].status == UP'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[BODY].data[0].name == john",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[BODY].data[0].name == john'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "len([BODY].items) > 0",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - len([BODY].items) > 0\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "len([BODY]) == 0",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - len([BODY]) == 0\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "has([BODY].errors) == false",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - has([BODY].errors) == false\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[IP] == pat(192.168.*)",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[IP] == pat(192.168.*)'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS] == any(200, 201)",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == any(200, 201)'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[BODY] == pat(*ok*)",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[BODY] == pat(*ok*)'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[CERTIFICATE_EXPIRATION] > 48h",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CERTIFICATE_EXPIRATION] > 48h'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[DNS_RCODE] == NOERROR",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[DNS_RCODE] == NOERROR'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[status] == 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[status] == 200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS]  ==  200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS]  ==  200'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": " [STATUS] == 200 ",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - ' [STATUS] == 200 '\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "a == b == c",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - a == b == c\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": " == ",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - ' == '\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS] == ",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] == '\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "== 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - == 200\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: == 200"
+  },
+  {
+   "condition": "x < y",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - x < y\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "x > y",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - x > y\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[BODY] == \"quoted\"",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[BODY] == \"quoted\"'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[BODY] == back\\slash",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[BODY] == back\\slash'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS] == ２００",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - \"[STATUS] == \\uFF12\\uFF10\\uFF10\"\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS] = 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] = 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] = 200"
+  },
+  {
+   "condition": "[STATUS]==200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS]==200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS]==200"
+  },
+  {
+   "condition": "[STATUS] ==200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] ==200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] ==200"
+  },
+  {
+   "condition": "[STATUS]== 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS]== 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS]== 200"
+  },
+  {
+   "condition": "[STATUS] === 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] === 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] === 200"
+  },
+  {
+   "condition": "[STATUS] !== 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] !== 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] !== 200"
+  },
+  {
+   "condition": "[STATUS] =< 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] =< 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] =< 200"
+  },
+  {
+   "condition": "[STATUS] => 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] => 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] => 200"
+  },
+  {
+   "condition": "[STATUS] <> 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] <> 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] <> 200"
+  },
+  {
+   "condition": "[STATUS] eq 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] eq 200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] eq 200"
+  },
+  {
+   "condition": "[STATUS]\t==\t200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - \"[STATUS]\\t==\\t200\"\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS]\t==\t200"
+  },
+  {
+   "condition": "[STATUS] == 200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - \"[STATUS]\\_==\\_200\"\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] == 200"
+  },
+  {
+   "condition": "[STATUS] ==\n200",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[STATUS] ==\n\n    200'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [STATUS] ==\n200"
+  },
+  {
+   "condition": "true",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - 'true'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: true"
+  },
+  {
+   "condition": "",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - ''\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: "
+  },
+  {
+   "condition": "[CONNECTED]",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[CONNECTED]'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: invalid condition format: does not match '<VALUE> <COMPARATOR> <VALUE>': invalid condition: [CONNECTED]"
+  },
+  {
+   "condition": "[DOMAIN_EXPIRATION] > 720h",
+   "interval": "5m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 5m\n  conditions:\n  - '[DOMAIN_EXPIRATION] > 720h'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[DOMAIN_EXPIRATION] > 720h",
+   "interval": "4m59s",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 4m59s\n  conditions:\n  - '[DOMAIN_EXPIRATION] > 720h'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: the minimum interval for an endpoint with a condition using the [DOMAIN_EXPIRATION] placeholder is 300s (5m)"
+  },
+  {
+   "condition": "[DOMAIN_EXPIRATION] > 720h",
+   "interval": "1m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1m\n  conditions:\n  - '[DOMAIN_EXPIRATION] > 720h'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: the minimum interval for an endpoint with a condition using the [DOMAIN_EXPIRATION] placeholder is 300s (5m)"
+  },
+  {
+   "condition": "[domain_expiration] > 720h",
+   "interval": "1m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1m\n  conditions:\n  - '[domain_expiration] > 720h'\n",
+   "outcome": "accepted",
+   "gatus_error": ""
+  },
+  {
+   "condition": "[STATUS] == 200 && [DOMAIN_EXPIRATION] > 720h",
+   "interval": "1m",
+   "rendered": "endpoints:\n- name: v\n  group: vec\n  url: http://127.0.0.1:1/\n  interval: 1m\n  conditions:\n  - '[STATUS] == 200 && [DOMAIN_EXPIRATION] > 720h'\n",
+   "outcome": "rejected",
+   "gatus_error": "panic: error parsing config: invalid endpoint vec_v: the minimum interval for an endpoint with a condition using the [DOMAIN_EXPIRATION] placeholder is 300s (5m)"
+  }
+ ]
+}
