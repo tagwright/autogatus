@@ -672,3 +672,121 @@ def test_snooze_window_at_heartbeat_warns_once(tmp_path, caplog, monkeypatch):
     caplog.clear()
     rig.tick()
     assert len(warns()) == 3
+
+
+# --- auto-removed containers (C28, #3489, B5-F5) ---
+
+OFFLINE = "autogatus.offline"
+ENABLE = "autogatus.enable"
+
+
+def _skip_lines(caplog, name: str | None = None) -> list[str]:
+    return [
+        m
+        for m in _messages(caplog)
+        if "skipped (auto-remove)" in m and (name is None or m.startswith(f"{name} "))
+    ]
+
+
+def test_auto_removed_skipped(tmp_path, caplog, monkeypatch):
+    # C28. A --rm container gets no liveness endpoint in any state, with one INFO
+    # line per container id, and its record is pruned to present ids. Its tier-1
+    # endpoints and checks are unchanged, and autogatus.enable=true opts it in.
+    monkeypatch.setattr(monitor_mod, "run_check", RunCheckSpy())
+    caplog.set_level(logging.INFO, logger="autogatus")
+    keep = FakeContainer("keep")
+    job = FakeContainer("job", auto_remove=True)
+    stopped = FakeContainer("stopped-job", status="exited", auto_remove=True)
+    parked = FakeContainer("parked-job", labels={OFFLINE: "true"}, auto_remove=True)
+    optin = FakeContainer("optin", labels={ENABLE: "true"}, auto_remove=True)
+    optout = FakeContainer("optout", labels={ENABLE: "false"}, auto_remove=True)
+    maybe = FakeContainer("maybe", labels={ENABLE: "maybe"}, auto_remove=True)  # not a yes
+    rig = Rig(tmp_path, [keep, job, stopped, parked, optin, optout, maybe], push_interval=0)
+
+    first = rig.tick()
+    assert first.ext("keep") and first.ext("optin")
+    for gone in ("job", "stopped-job", "parked-job", "optout", "maybe"):
+        assert first.ext(gone) is None, gone
+        assert first.pushes_for(_key(gone)) == [], gone
+    assert first.pushes_for(_key("optin"))
+    # One INFO line each for the four skipped, none for the opted in or out.
+    lines = _skip_lines(caplog)
+    assert sorted(lines) == sorted(
+        f"{n} skipped (auto-remove), label autogatus.enable=true to monitor it"
+        for n in ("job", "stopped-job", "parked-job", "maybe")
+    ), lines
+    levels = {r.levelno for r in caplog.records if "skipped (auto-remove)" in r.getMessage()}
+    assert levels == {logging.INFO}
+
+    # Still skipped next cycle, and the line is not repeated.
+    caplog.clear()
+    again = rig.tick()
+    assert again.text == first.text
+    assert _skip_lines(caplog) == []
+
+    # The record is pruned to present ids: gone then back with the same id logs
+    # again, and a recreate (a new id) is logged afresh.
+    rig.client.fleet.remove(job)
+    rig.tick()
+    rig.client.fleet.append(job)
+    caplog.clear()
+    rig.tick()
+    assert len(_skip_lines(caplog, "job")) == 1
+    rig.client.fleet.remove(job)
+    rig.client.fleet.append(FakeContainer("job", auto_remove=True, cid="job-id-2"))
+    caplog.clear()
+    rig.tick()
+    assert len(_skip_lines(caplog, "job")) == 1
+
+    # The label that opts in is read, not the value of AutoRemove alone: with it
+    # removed the container is skipped again, and AutoRemove false is declared.
+    plain = FakeContainer("plain", auto_remove=False)
+    rig.client.fleet.append(plain)
+    assert rig.tick().ext("plain")
+    # AutoRemove is the boolean true only: any other value is not a --rm container.
+    odd = FakeContainer("odd")
+    odd.attrs["HostConfig"]["AutoRemove"] = "true"
+    rig.client.fleet.append(odd)
+    caplog.clear()
+    assert rig.tick().ext("odd")
+    assert _skip_lines(caplog, "odd") == []
+
+
+def test_auto_removed_keeps_tier1_and_checks(tmp_path, monkeypatch):
+    # C28. Only the liveness endpoint goes. A --rm container's own tier-1
+    # endpoints and its autogatus.check.* checks are unchanged.
+    monkeypatch.setattr(monitor_mod, "run_check", RunCheckSpy())
+    job = FakeContainer(
+        "job",
+        labels={"gatus.enable": "true", "gatus.web.url": "http://job:80/", PROBE: "true"},
+        auto_remove=True,
+    )
+    rig = Rig(tmp_path, [job], push_interval=0)
+    cycle = rig.tick()
+    assert cycle.ext("job") is None  # no liveness endpoint
+    assert cycle.ext("job-probe") is not None  # the check is declared
+    assert cycle.tier1("web") is not None  # the tier-1 endpoint is kept
+
+
+def test_auto_removed_churn_writes_nothing(tmp_path):
+    # C28. A transient --rm container that appears and goes away leaves the file
+    # as it was, so Gatus is not restarted. The same container without --rm
+    # changes it on every appearance and every removal.
+    base = FakeContainer("base")
+    rig = Rig(tmp_path, [base], push_interval=0)
+    last = rig.tick().text
+    changes = 0
+    for i in range(6):
+        extra = [FakeContainer(f"run-{i}", auto_remove=True)] if i % 2 == 0 else []
+        rig.client.fleet[:] = [base] + extra
+        text = rig.tick().text
+        changes += int(text != last)
+        last = text
+    assert changes == 0
+    for i in range(6):
+        extra = [FakeContainer(f"keep-{i}")] if i % 2 == 0 else []
+        rig.client.fleet[:] = [base] + extra
+        text = rig.tick().text
+        changes += int(text != last)
+        last = text
+    assert changes == 6

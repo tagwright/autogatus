@@ -9,7 +9,7 @@ import tempfile
 from .alerts import filter_alerts
 from .gatuskey import CollisionNotes, KeyOwners, gatus_key
 from .labels import parse_container_endpoints, unconsumed_keys
-from .lifecycle import DONE_LOG
+from .lifecycle import AUTO_REMOVE_LOG, DONE_LOG
 from .offline import (
     BAD_VALUE_LOG,
     INVALID,
@@ -130,9 +130,22 @@ class DoneNotes:
         self._logged &= {_container_id(c) for c in containers}
 
 
+class AutoRemoveNotes(DoneNotes):
+    """Logs a skipped auto-removed container once per container id (C28). Same
+    record and prune as ``DoneNotes``: a new id is logged afresh, and the record
+    is pruned to the containers that still exist."""
+
+    def observe(self, container, policy: str = "") -> None:
+        cid = _container_id(container)
+        if cid not in self._logged:
+            logger.info(AUTO_REMOVE_LOG, container.name)
+            self._logged.add(cid)
+
+
 # One per process, like the alert-drop warnings. A restart starts it empty.
 offline_notes = OfflineNotes()
 done_notes = DoneNotes()
+auto_remove_notes = AutoRemoveNotes()
 # The tier-1 endpoints skipped as invalid, warned once each while the cause lasts.
 tier1_skips = SkipNotes()
 # The tier-1 endpoints that lost their Gatus key to another tier-1 endpoint (C11).

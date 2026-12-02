@@ -13,6 +13,8 @@ input space, malformed attrs included.
   anything unreadable is monitored, never skipped.
 - **failed start**: status ``created`` with a non-empty ``State.Error``. A start
   was tried and the process never began.
+- **auto-removed**: ``HostConfig.AutoRemove`` is the boolean ``true`` (a ``--rm``
+  container). Anything else, a string included, is not.
 - **restart policy**: the name at ``HostConfig.RestartPolicy.Name``. ``no`` and
   the empty string both mean no policy. A missing or unrecognised value is
   unknown.
@@ -45,6 +47,7 @@ _DONE_POLICIES = frozenset({"no", "on-failure"})
 
 COMPLETED_PREFIX = "completed: exited (0), restart policy "
 DONE_LOG = "%s finished (exited 0, restart policy %s), shown as completed"
+AUTO_REMOVE_LOG = "%s skipped (auto-remove), label autogatus.enable=true to monitor it"
 
 
 def _state(attrs) -> dict:
@@ -64,6 +67,12 @@ def has_run(attrs) -> bool:
         return False
     text = str(started).strip()
     return text != "" and not text.startswith(_ZERO_TIME)
+
+
+def auto_removed(attrs) -> bool:
+    """A ``--rm`` container: ``HostConfig.AutoRemove`` is exactly True."""
+    host = attrs.get("HostConfig") if isinstance(attrs, dict) else None
+    return isinstance(host, dict) and host.get("AutoRemove") is True
 
 
 def failed_start(attrs) -> bool:

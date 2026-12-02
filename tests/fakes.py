@@ -76,9 +76,11 @@ class FakeContainer:
         cid: str | None = None,
         oom: bool = False,
         restart_policy: str = "unless-stopped",
+        auto_remove: bool = False,
     ):
         self.name = name
         self.restart_policy = restart_policy
+        self.auto_remove = auto_remove
         self.id = cid or f"{name}-id"
         self.labels = dict(labels or {})
         self.exec_calls: list = []
@@ -133,7 +135,10 @@ class FakeContainer:
                 "FinishedAt": ZERO_TIME if status in _LIVE or status == "created" else OLD_START,
             },
             "RestartCount": restart_count,
-            "HostConfig": {"RestartPolicy": {"Name": self.restart_policy, "MaximumRetryCount": 0}},
+            "HostConfig": {
+                "RestartPolicy": {"Name": self.restart_policy, "MaximumRetryCount": 0},
+                "AutoRemove": self.auto_remove,
+            },
         }
 
     @property
@@ -327,6 +332,7 @@ class Rig:
         for name in (
             "offline_notes",
             "done_notes",
+            "auto_remove_notes",
             "tier1_skips",
             "tier1_collisions",
             "unconsumed_notes",

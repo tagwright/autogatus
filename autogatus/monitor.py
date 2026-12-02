@@ -40,10 +40,17 @@ from .collector import _uptime_seconds, collect_health
 from .duration import duration_notes, parse_duration_seconds
 from .gatuskey import CollisionNotes, KeyOwners, gatus_key, unproven_chars
 from .health import Thresholds, Verdict, evaluate
-from .lifecycle import completed_verdict, failed_start, has_run, is_done, restart_policy
+from .lifecycle import (
+    auto_removed,
+    completed_verdict,
+    failed_start,
+    has_run,
+    is_done,
+    restart_policy,
+)
 from .lifecycle import status as state_status
 from .offline import LIVE, NONE, PARKED, RAN, classify, drift_verdict, parked_verdict, ran_verdict
-from .reconcile import CONTAINED_LOG, done_notes, list_containers
+from .reconcile import CONTAINED_LOG, auto_remove_notes, done_notes, list_containers
 from .validate import SkipNotes, go_duration_ns, tier2_problem
 
 logger = logging.getLogger("autogatus")
@@ -59,6 +66,7 @@ ALERTS_LABEL = "autogatus.alerts"
 # that container's checks while it is parked and drops its tier-1 alerts.
 ENABLE_LABEL = "autogatus.enable"
 _FALSE = {"false", "0", "no", "off"}
+_TRUE = {"true", "1", "yes", "on"}
 # Per-container threshold overrides for tier-2 evaluation (percent, none disables).
 MEM_THRESHOLD_LABEL = "autogatus.mem-threshold"
 CPU_THRESHOLD_LABEL = "autogatus.cpu-threshold"
@@ -277,6 +285,15 @@ class ContainerMonitor:
             return True
         attrs = getattr(container, "attrs", None)
         return state_status(attrs) == "running" or has_run(attrs) or failed_start(attrs)
+
+    def _auto_removed(self, container) -> bool:
+        """True for a ``--rm`` container that has not opted in with
+        autogatus.enable=true (B5-F5). It gets no liveness endpoint, because each
+        one that comes and goes rewrites the config and restarts Gatus."""
+        val = (container.labels or {}).get(ENABLE_LABEL)
+        if val is not None and str(val).strip().lower() in _TRUE:
+            return False
+        return auto_removed(getattr(container, "attrs", None))
 
     @staticmethod
     def _frozen(oclass: str) -> bool:
@@ -626,6 +643,9 @@ class ContainerMonitor:
             try:
                 if self._excluded(c.name) or self._monitor_disabled(c):
                     continue
+                if self._auto_removed(c):
+                    auto_remove_notes.observe(c)
+                    continue  # a --rm container: no liveness endpoint (B5-F5)
                 running = c.status == "running"
                 if not self._eligible(c, classes[c.name]):
                     continue  # created and never started: nothing to monitor yet
@@ -770,6 +790,7 @@ class ContainerMonitor:
 
         # Forget containers and checks that no longer exist.
         done_notes.prune(listed)
+        auto_remove_notes.prune(listed)
         listed_ids = {getattr(c, "id", None) for c in listed}
         self._cpu_prev = {k: v for k, v in self._cpu_prev.items() if k in listed_ids}
         self._push_state = {k: v for k, v in self._push_state.items() if k in declared_keys}
