@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 
 from .health import ContainerHealth
-from .stats import block_io, cpu_percent, memory, network
+from .stats import block_io, cpu_between, cpu_sample, memory, network
 
 logger = logging.getLogger("autogatus")
 
@@ -34,8 +34,12 @@ def _uptime_seconds(started_at: str):
         return None
 
 
-def collect_health(container, stack: str, with_stats: bool = True) -> ContainerHealth:
-    """Snapshot one container. ``container`` is a docker SDK Container object."""
+def collect_health(
+    container, stack: str, with_stats: bool = True, prev_cpu=None
+) -> ContainerHealth:
+    """Snapshot one container. ``container`` is a docker SDK Container object.
+    ``prev_cpu`` is the container's CPU sample from the previous cycle
+    (``stats.cpu_sample``), which the new sample is measured against."""
     attrs = container.attrs or {}
     state = attrs.get("State", {}) or {}
     status = state.get("Status", "unknown")
@@ -63,8 +67,11 @@ def collect_health(container, stack: str, with_stats: bool = True) -> ContainerH
 
     if with_stats and status == "running":
         try:
-            s = container.stats(stream=False)
-            h.cpu_percent = cpu_percent(s)
+            # A one-shot read answers at once. A streamed one waits about 2 s for
+            # a second sample, which is what made the cycle slow (#3485).
+            s = container.stats(stream=False, one_shot=True)
+            h.cpu_sample = cpu_sample(s)
+            h.cpu_percent = cpu_between(prev_cpu, h.cpu_sample)
             mem = memory(s)
             if mem:
                 h.mem_used, h.mem_limit, h.mem_percent = mem

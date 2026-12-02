@@ -140,3 +140,251 @@ def test_check_phase_bound(tmp_path, monkeypatch):
     assert len(check_pushes) == 1
     assert check_pushes[0].success is True
     assert "late ok" in check_pushes[0].error or check_pushes[0].error == ""
+
+
+# --- one-shot stats and the push rule (C24, C25, C32) ---
+
+
+def _key(name: str) -> str:
+    return f"{name}_{name}"
+
+
+def test_one_shot_stats_and_cpu_from_previous(tmp_path):
+    # C24. Every stats call is a one-shot read, and CPU percent comes from this
+    # sample against the previous cycle's, never from the sample's own
+    # precpu_stats (which a one-shot read leaves zeroed).
+    c = FakeContainer("w")
+    rig = Rig(tmp_path, [c], push_interval=0)
+    assert rig.monitor is not None and rig.store is not None
+    rig.monitor.thresholds.cpu_percent = 5.0
+    key = _key("w")
+
+    def cpu_now():
+        return rig.store.get(key)["health"].cpu_percent
+
+    c.cpu_sample = (1000, 10000, 2)
+    first = rig.tick()
+    assert c.stats_calls and all(
+        call == {"stream": False, "one_shot": True} for call in c.stats_calls
+    )
+    # No earlier sample: unknown, and the threshold cannot fire on it.
+    assert cpu_now() is None
+    assert first.pushes_for(key)[0].success is True
+    c.cpu_sample = (1050, 11000, 2)  # 50 / 1000 * 2 cores
+    second = rig.tick()
+    assert cpu_now() == 10.0
+    push = second.pushes_for(key)[0]
+    assert push.success is False and push.error.startswith("cpu 10.0%>=5.0%")
+    # A counter that went down (a restart) is unknown for that cycle and the
+    # new value is the next baseline.
+    c.cpu_sample = (500, 20000, 2)
+    third = rig.tick()
+    assert cpu_now() is None
+    assert third.pushes_for(key)[0].success is True
+    c.cpu_sample = (550, 21000, 2)
+    rig.tick()
+    assert cpu_now() == 10.0
+    # The cache holds only present containers.
+    assert c.id in rig.monitor._cpu_prev
+    rig.client.fleet = []
+    rig.tick()
+    assert rig.monitor._cpu_prev == {}
+
+
+def test_cpu_unknown_after_a_gap(tmp_path):
+    # A container that stops loses its baseline, so the first sample after it
+    # runs again reads unknown instead of spanning the gap.
+    c = FakeContainer("g")
+    rig = Rig(tmp_path, [c], push_interval=0)
+    assert rig.monitor is not None and rig.store is not None
+    c.cpu_sample = (1000, 10000, 1)
+    rig.tick()
+    c.set_state("exited", exit_code=1)
+    rig.tick()
+    c.set_state("running")
+    c.cpu_sample = (2000, 20000, 1)
+    rig.tick()
+    assert rig.store.get(_key("g"))["health"].cpu_percent is None
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _push_rig(tmp_path, fleet, clock):
+    rig = Rig(tmp_path, fleet)
+    assert rig.monitor is not None
+    rig.monitor._clock = clock
+    return rig
+
+
+def _pushed(rig, key, step=1.0, clock=None) -> bool:
+    if clock is not None:
+        clock.t += step
+    return bool(rig.tick().pushes_for(key))
+
+
+def test_push_rule(tmp_path):
+    # C25, one clause at a time on a scripted sequence. The default keepalive
+    # is a quarter of the 90 s heartbeat, 22.5 s.
+    clock = Clock()
+    svc = FakeContainer("svc")
+    rig = _push_rig(tmp_path, [svc], clock)
+    key = _key("svc")
+    # The key has never been pushed by this process.
+    assert _pushed(rig, key)
+    # A steady success inside the keepalive is not pushed, even when its CPU
+    # and memory figures move.
+    svc.cpu_sample = (10, 100, 1)
+    assert not _pushed(rig, key, 5, clock)
+    svc.cpu_sample = (20, 200, 1)
+    assert not _pushed(rig, key, 5, clock)
+    # No push has succeeded within the keepalive interval.
+    assert _pushed(rig, key, 13, clock)  # 23 s since the last push
+    assert not _pushed(rig, key, 5, clock)
+
+    # A failing verdict is pushed every cycle it fails.
+    svc.set_state("exited", exit_code=1)
+    for _ in range(3):
+        assert _pushed(rig, key, 1, clock)
+    # Then for 10 cycles after the last failure, with the verdict green again.
+    svc.set_state("running")
+    for n in range(10):
+        assert _pushed(rig, key, 1, clock), f"cycle {n + 1} after the failure"
+    assert not _pushed(rig, key, 1, clock), "cycle 11 after the failure"
+    assert not _pushed(rig, key, 1, clock)
+
+    # A change of the status line other than its CPU and memory figures.
+    svc.attrs["State"]["Health"] = {"Status": "starting", "Log": []}
+    assert _pushed(rig, key, 1, clock)
+    assert not _pushed(rig, key, 1, clock)
+
+    # The last push failed: it is retried every cycle until one succeeds.
+    rig.pusher.fail_keys = {key}
+    svc.attrs["State"]["Health"] = {"Status": "healthy", "Log": []}
+    assert _pushed(rig, key, 1, clock)  # a change, and it fails
+    assert _pushed(rig, key, 1, clock)  # retried although nothing changed
+    assert _pushed(rig, key, 1, clock)
+    rig.pusher.fail_keys = set()
+    assert _pushed(rig, key, 1, clock)  # succeeds
+    assert not _pushed(rig, key, 1, clock)
+
+    # A new process has pushed nothing yet.
+    rig.restart()
+    assert rig.monitor is not None
+    rig.monitor._clock = clock
+    assert _pushed(rig, key, 1, clock)
+    assert not _pushed(rig, key, 1, clock)
+
+
+def test_push_rule_interval_zero_pushes_every_cycle(tmp_path):
+    svc = FakeContainer("svc")
+    rig = Rig(tmp_path, [svc], push_interval=0)
+    for _ in range(5):
+        assert rig.tick().pushes_for(_key("svc"))
+
+
+def test_failing_state_drives_the_failing_clause(tmp_path):
+    # The failing clause on its own: a container that keeps failing is pushed
+    # every cycle even long after any 10-cycle tail would have ended.
+    clock = Clock()
+    svc = FakeContainer("svc", status="exited", exit_code=1)
+    rig = _push_rig(tmp_path, [svc], clock)
+    for _ in range(25):
+        assert _pushed(rig, _key("svc"), 1, clock)
+
+
+def test_check_pushes_are_one_per_run(tmp_path, monkeypatch):
+    # Check pushes are not under the rule: one per run, whatever the verdict.
+    spy = RunCheckSpy()
+    monkeypatch.setattr(monitor_mod, "run_check", spy)
+    clock = Clock()
+    svc = FakeContainer("svc", labels={PROBE: "true"})
+    rig = _push_rig(tmp_path, [svc], clock)
+    check_key = "svc_svc-probe"
+    first = rig.tick()
+    assert first.pushes_for(check_key)
+    clock.t += 1
+    again = rig.tick()
+    assert not again.pushes_for(check_key)  # not due
+    assert not again.pushes_for(_key("svc"))  # liveness held back
+    assert rig.monitor is not None
+    for k in rig.monitor._check_last_run:
+        rig.monitor._check_last_run[k] -= 1000
+    clock.t += 1
+    third = rig.tick()
+    assert third.pushes_for(check_key)  # ran again, pushed again
+    assert not third.pushes_for(_key("svc"))
+
+
+def test_push_interval_setting():
+    from autogatus.config import load_config
+
+    base = {"AUTOGATUS_HEARTBEAT_INTERVAL": "90s"}
+    assert load_config(base).push_interval == 22.5
+    assert load_config({}).push_interval == 22.5  # a quarter of the 90 s default
+    assert load_config({"AUTOGATUS_HEARTBEAT_INTERVAL": "20m"}).push_interval == 300.0
+    s = load_config({**base, "AUTOGATUS_PUSH_INTERVAL": "10s"})
+    assert s.push_interval == 10.0 and s.config_warnings == ()
+    assert load_config({**base, "AUTOGATUS_PUSH_INTERVAL": "0"}).push_interval == 0
+    # At or above the heartbeat: clamped to a quarter of it, with a WARN.
+    for raw in ("90s", "2m"):
+        s = load_config({**base, "AUTOGATUS_PUSH_INTERVAL": raw})
+        assert s.push_interval == 22.5
+        assert any("AUTOGATUS_PUSH_INTERVAL" in w and "22.5" in w for w in s.config_warnings)
+    # A value that does not parse takes the default, with the usual WARN.
+    s = load_config({**base, "AUTOGATUS_PUSH_INTERVAL": "soon"})
+    assert s.push_interval == 22.5
+    assert any("AUTOGATUS_PUSH_INTERVAL" in w for w in s.config_warnings)
+
+
+def test_run_passes_the_push_interval(tmp_path, caplog):
+    from fakes import make_deps
+
+    caplog.set_level(logging.WARNING, logger="autogatus")
+    h = make_deps(
+        tmp_path,
+        [FakeContainer("a")],
+        env={"AUTOGATUS_PUSH_INTERVAL": "5m", "AUTOGATUS_HEARTBEAT_INTERVAL": "90s"},
+        stop_after=1,
+    )
+    h.run()
+    assert h.monitors[0].push_interval == 22.5
+    assert any("AUTOGATUS_PUSH_INTERVAL" in m for m in _messages(caplog))
+    h2 = make_deps(
+        tmp_path, [FakeContainer("a")], env={"AUTOGATUS_PUSH_INTERVAL": "0"}, stop_after=1
+    )
+    h2.run()
+    assert h2.monitors[0].push_interval == 0
+
+
+def test_golden_with_push_every_cycle(tmp_path):
+    # C32. With the interval at 0 and nothing the b5 hardening touches, the
+    # file and the pushes are b4's committed golden, apart from the two rows
+    # the has-run change adds. The golden is not edited.
+    import json
+    import pathlib
+
+    import yaml
+    from fakes import run_no_label_fleet
+
+    golden = json.loads(
+        (pathlib.Path(__file__).parent / "golden" / "no_label_fleet.json").read_text()
+    )["cycles"]
+    added = {"job", "probed"}
+    keys = {_key(n) for n in added}
+    records = run_no_label_fleet(tmp_path, push_interval=0)
+    assert len(records) == len(golden) == 2
+    for got, want in zip(records, golden, strict=True):
+        doc = yaml.safe_load(got["file"])
+        doc["external-endpoints"] = [d for d in doc["external-endpoints"] if d["name"] not in added]
+        assert doc == yaml.safe_load(want["file"])
+        assert [p for p in got["pushes"] if p[0] not in keys] == want["pushes"]
+    # With the default interval the same second cycle is quieter, which is the
+    # change the 0 setting exists to undo.
+    quiet = run_no_label_fleet(tmp_path / "default")
+    assert len(quiet[1]["pushes"]) < len(records[1]["pushes"])

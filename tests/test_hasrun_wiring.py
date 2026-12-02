@@ -108,7 +108,7 @@ def test_never_started_not_declared_no_memory(tmp_path):
 
 def test_done_one_shot_green(tmp_path):
     job = FakeContainer("job", status="exited", exit_code=0, restart_policy="no")
-    rig = Rig(tmp_path, [job])
+    rig = Rig(tmp_path, [job], push_interval=0)
     for restart in (False, False, True):
         if restart:
             rig.restart()
@@ -153,7 +153,7 @@ def test_unless_stopped_exit_zero_pages(tmp_path):
 
 def test_done_skips_latch(tmp_path):
     job = FakeContainer("job", status="running", restart_policy="on-failure")
-    rig = Rig(tmp_path, [job])
+    rig = Rig(tmp_path, [job], push_interval=0)
     assert _only(rig.tick(), "job").success is True
     # One restart (count 0 to 1) and it finishes in the same cycle.
     job.set_state("exited", exit_code=0, restart_count=1)
@@ -275,10 +275,10 @@ def test_no_record_of_seen_containers(tmp_path):
         FakeContainer("made", status="created"),
         FakeContainer("failed", status="created", error=FAILED_START, exit_code=127),
     ]
-    long_run = Rig(tmp_path / "a", fleet)
+    long_run = Rig(tmp_path / "a", fleet, push_interval=0)
     for _ in range(4):
         last = long_run.tick()
-    fresh = Rig(tmp_path / "b", fleet).tick()
+    fresh = Rig(tmp_path / "b", fleet, push_interval=0).tick()
     assert [d["name"] for d in last.external] == [d["name"] for d in fresh.external]
     assert sorted(d["name"] for d in fresh.external) == ["dead", "failed", "job", "svc"]
     assert [(p.key, p.success) for p in last.pushes] == [(p.key, p.success) for p in fresh.pushes]
@@ -333,7 +333,7 @@ STOPPED_ROWS = {"job", "probed"}
 def test_has_run_adds_only_stopped_rows(tmp_path):
     # C32 for the lifecycle: b4's no-label golden is not edited, and the only
     # rows this build adds to it are the two stopped containers that have run.
-    records = run_no_label_fleet(tmp_path)
+    records = run_no_label_fleet(tmp_path, push_interval=0)
     golden = json.loads(GOLDEN.read_text())["cycles"]
     assert len(records) == len(golden) == 2
     for got, want in zip(records, golden, strict=True):

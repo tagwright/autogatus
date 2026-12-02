@@ -30,6 +30,37 @@ def cpu_percent(stats: dict):
     return round((cpu_delta / system_delta) * online * 100.0, 1)
 
 
+def cpu_sample(stats: dict):
+    """The cumulative CPU counters of one stats payload, as
+    ``(container_total_usage, host_system_usage, online_cpus)``, or ``None``
+    when a counter is absent. One-shot reads carry no usable ``precpu_stats``,
+    so CPU percent is the change between two of these samples."""
+    try:
+        cpu = stats["cpu_stats"]
+        total = cpu["cpu_usage"]["total_usage"]
+        system = cpu["system_cpu_usage"]
+    except (KeyError, TypeError):
+        return None
+    online = cpu.get("online_cpus")
+    if not online:
+        percpu = cpu["cpu_usage"].get("percpu_usage") or []
+        online = len(percpu) or 1
+    return (total, system, online)
+
+
+def cpu_between(prev, cur):
+    """CPU percent over the interval from sample ``prev`` to ``cur``, by the
+    same formula as ``cpu_percent``. ``None`` when either sample is missing, a
+    counter went down (the container restarted) or no host time passed."""
+    if prev is None or cur is None:
+        return None
+    cpu_delta = cur[0] - prev[0]
+    system_delta = cur[1] - prev[1]
+    if system_delta <= 0 or cpu_delta < 0:
+        return None
+    return round((cpu_delta / system_delta) * cur[2] * 100.0, 1)
+
+
 def memory(stats: dict):
     """Return ``(used_bytes, limit_bytes, percent)`` or ``None``.
 

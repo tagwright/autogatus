@@ -82,7 +82,7 @@ class _RunContainer:
             "RestartCount": 0,
         }
 
-    def stats(self, stream=False):
+    def stats(self, stream=False, one_shot=False):
         return {}
 
     def exec_run(self, *a, **k):

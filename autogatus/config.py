@@ -49,6 +49,9 @@ class Settings:
     headline_metric: str = "mem_used_mb"
     heartbeat_interval: str = "90s"
     push_timeout: float = 15.0
+    # Seconds a liveness push may be held back while nothing changes (C25). 0
+    # pushes every cycle. Always below the heartbeat, a quarter of it by default.
+    push_interval: float = 22.5
     enable_exec: bool = False
     # True when only the deprecated AUTOGATUS_EXEC_CHECKS name is set.
     legacy_exec_env: bool = False
@@ -96,6 +99,16 @@ def load_config(environ: Mapping[str, str] | None = None) -> Settings:
         return default
 
     resync = seconds("AUTOGATUS_RESYNC_INTERVAL", 15)
+    heartbeat_interval = heartbeat("AUTOGATUS_HEARTBEAT_INTERVAL", "90s")
+    quarter = (go_duration_ns(heartbeat_interval) or 90e9) / 1e9 / 4
+    push_interval = seconds("AUTOGATUS_PUSH_INTERVAL", quarter)
+    if push_interval >= quarter * 4:
+        warnings.append(
+            f"AUTOGATUS_PUSH_INTERVAL={env.get('AUTOGATUS_PUSH_INTERVAL')!r} is not below "
+            f"AUTOGATUS_HEARTBEAT_INTERVAL={heartbeat_interval}, using a quarter of it "
+            f"({quarter:g}s)"
+        )
+        push_interval = quarter
     return Settings(
         output=env.get("AUTOGATUS_OUTPUT", "/output/autogatus.yaml"),
         default_group=env.get("AUTOGATUS_DEFAULT_GROUP", ""),
@@ -109,7 +122,8 @@ def load_config(environ: Mapping[str, str] | None = None) -> Settings:
         push_token=env.get("AUTOGATUS_PUSH_TOKEN", "").strip(),
         stack_map_path=env.get("AUTOGATUS_STACK_MAP", ""),
         headline_metric=env.get("AUTOGATUS_HEADLINE_METRIC", "mem_used_mb"),
-        heartbeat_interval=heartbeat("AUTOGATUS_HEARTBEAT_INTERVAL", "90s"),
+        heartbeat_interval=heartbeat_interval,
+        push_interval=push_interval,
         # Generous by default: a slow disk (raid scrub, backup window) can stall
         # Gatus for several seconds, and a timed-out push is a missed heartbeat.
         push_timeout=seconds("AUTOGATUS_PUSH_TIMEOUT", 15.0),

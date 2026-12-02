@@ -30,7 +30,7 @@ class FakeContainer:
             "RestartCount": 0,
         }
 
-    def stats(self, stream=False):
+    def stats(self, stream=False, one_shot=False):
         return {}
 
 

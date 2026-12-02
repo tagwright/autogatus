@@ -160,6 +160,7 @@ def _build_monitor(deps: Deps, client, store, token):
         excludes=s.excludes,
         headline_metric=s.headline_metric,
         heartbeat_interval=s.heartbeat_interval,
+        push_interval=s.push_interval,
         default_group=s.default_group,
         store=store,
         default_alert_types=s.alert_types or ["custom"],

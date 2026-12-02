@@ -37,7 +37,7 @@ class FakeContainer:
             "HostConfig": {"RestartPolicy": {"Name": restart_policy}},
         }
 
-    def stats(self, stream=False):
+    def stats(self, stream=False, one_shot=False):
         return {}
 
 

@@ -298,7 +298,7 @@ def guard_one_label_cannot_stop_the_fleet(monitor_cls) -> None:
     """Every healthy container is still declared and pushed, every cycle."""
     for seed in SEEDS:
         with tempfile.TemporaryDirectory() as tmp:
-            rig = Rig(Path(tmp), bad_fleet(seed), monitor_cls=monitor_cls)
+            rig = Rig(Path(tmp), bad_fleet(seed), monitor_cls=monitor_cls, push_interval=0)
             for _ in range(3):
                 cycle = _tick(rig)
                 for name in HEALTHY:

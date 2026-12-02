@@ -94,6 +94,8 @@ To bring the service back, remove the label and run `docker compose up -d gamese
 
 Drift shows on the liveness endpoint only. A live container's checks run and alert as usual. `autogatus.snooze` and `autogatus.alerts=none` govern the drift alert the same as any other alert from that container, and snooze is not consulted while a container is parked, since it has no uptime and no alerts to hold back. `autogatus.enable=false` and `AUTOGATUS_EXCLUDE` still mean no liveness endpoint. While such a container is parked, the label still freezes its checks and quiets its `gatus.*` endpoints, and drift on it shows as a WARN line in autogatus's log, since there is no endpoint to show it on. Gatus applies each change at its next config check, so a drift page arrives after that reload plus the provider's failure threshold. Parking removes the alerts block, so Gatus forgets an alert that had already fired on that endpoint. It never sends the resolved message for it, and the alerts come back untriggered when the container is unparked. The label takes `true`, `1`, `yes` or `on`, and `false`, `0`, `no`, `off` or empty mean not offline. Any other value is ignored with a warning, so a typo keeps paging.
 
+**CPU.** CPU percent is measured between this cycle's stats sample and the last cycle's, so it averages over a cycle, and a container's first cycle (or the first after it restarts) has none. A CPU threshold cannot fire on a cycle where CPU is unknown.
+
 **Thresholds.** Memory pressure and restart loops fail by default, since both mean the container is about to fall over. CPU is reported but never fails on its own unless you set `AUTOGATUS_CPU_THRESHOLD`. A container can run hot for a while without being broken.
 
 **Per-container tuning.** The global thresholds are wrong for at least one container in every homelab, a JVM or a transcoder that sits high on purpose. Override them on that one container with `autogatus.mem-threshold` or `autogatus.cpu-threshold` (a percent, or `none` to disable that threshold for the container). During a deploy or a restart, `autogatus.snooze=2m` suppresses that container's alerts, and its checks' alerts, until its uptime passes the window, so a settling service does not page. Status is still pushed the whole time, only the alerting waits.
@@ -197,6 +199,7 @@ A check on a parked container (see Stopped on purpose) does not run. It stays de
 | `AUTOGATUS_STACK_MAP` | *(none)* | Path to a `{service: stack}` YAML for grouping |
 | `AUTOGATUS_HEADLINE_METRIC` | `mem_used_mb` | Graphed metric: `mem_used_mb`, `mem_percent`, or `cpu_percent` |
 | `AUTOGATUS_HEARTBEAT_INTERVAL` | `90s` | No push within this and Gatus marks the container down |
+| `AUTOGATUS_PUSH_INTERVAL` | a quarter of the heartbeat | How long a liveness push may be held back while nothing changes. A failing container is pushed every cycle and for 10 cycles after, and any change is pushed at once. `0` pushes every cycle. A value at or above the heartbeat is clamped to a quarter of it with a warning. Gatus graphs the headline metric only on cycles that push |
 | `AUTOGATUS_MEM_THRESHOLD` | `95` | Fail over this % of memory limit (blank or `none` disables) |
 | `AUTOGATUS_CPU_THRESHOLD` | *(disabled)* | Fail over this CPU % if set |
 | `AUTOGATUS_FAILURE_LATCH` | `3` | Cycles to hold a restart or OOM event failing so Gatus's threshold fires |

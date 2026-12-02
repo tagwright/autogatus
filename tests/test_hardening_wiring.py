@@ -74,7 +74,7 @@ def _assert_rest_intact(cycle, bad_name):
 def test_bad_label_value_skips_one_endpoint(tmp_path, caplog, key, value):
     caplog.set_level(logging.INFO, logger="autogatus")
     bad = FakeContainer("hw-bad", labels={**TIER1_BASE, key: value})
-    rig = Rig(tmp_path, [bad, FakeContainer(NEIGHBOUR)])
+    rig = Rig(tmp_path, [bad, FakeContainer(NEIGHBOUR)], push_interval=0)
     for _ in range(2):
         cycle = rig.tick()
         _assert_rest_intact(cycle, "hw-bad")
@@ -103,7 +103,7 @@ DEFAULTED = [
 def test_bad_check_duration_takes_default(tmp_path, caplog, key, value, heartbeat):
     caplog.set_level(logging.INFO, logger="autogatus")
     bad = FakeContainer("hw-chk", labels={**TIER1_BASE, **CHECK, key: value})
-    rig = Rig(tmp_path, [bad, FakeContainer(NEIGHBOUR)])
+    rig = Rig(tmp_path, [bad, FakeContainer(NEIGHBOUR)], push_interval=0)
     for _ in range(2):
         cycle = rig.tick()
         _assert_rest_intact(cycle, "hw-chk")
@@ -270,7 +270,7 @@ UNPROVEN = {
 def test_unproven_key_skipped(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="autogatus")
     chk = FakeContainer("hw-keys", labels=UNPROVEN)
-    rig = Rig(tmp_path, [chk, FakeContainer(NEIGHBOUR)])
+    rig = Rig(tmp_path, [chk, FakeContainer(NEIGHBOUR)], push_interval=0)
     for n in range(2):
         cycle = rig.tick()
         # Not written, never pushed, never run.
@@ -323,7 +323,7 @@ def test_404_warns_after_window(tmp_path, caplog):
     pusher = GatusPusher("http://gatus:8080", "tok", clock=lambda: now[0])
     session = _Session()
     pusher._session = session
-    rig = Rig(tmp_path, [FakeContainer("hw-404")])
+    rig = Rig(tmp_path, [FakeContainer("hw-404")], push_interval=0)
     assert rig.monitor is not None
     rig.monitor.pusher = pusher
     key = _gatus_key("hw-404", "hw-404")
@@ -446,7 +446,7 @@ ROUTES = {
 def test_collision_routes(tmp_path, caplog, route):
     caplog.set_level(logging.INFO, logger="autogatus")
     fleet, want, key = ROUTES[route]()
-    rig = Rig(tmp_path, [*fleet, FakeContainer(NEIGHBOUR)])
+    rig = Rig(tmp_path, [*fleet, FakeContainer(NEIGHBOUR)], push_interval=0)
     for n in range(2):
         cycle = rig.tick()
         keys = _all_keys(cycle)

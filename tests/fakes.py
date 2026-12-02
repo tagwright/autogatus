@@ -86,6 +86,10 @@ class FakeContainer:
         self.stats_error: Exception | None = None
         self.exec_error: Exception | None = None
         self.exec_hang: bool = False
+        # Fault/script knob on stats: the (total_usage, system_cpu_usage,
+        # online_cpus) the next samples report, and a record of every call.
+        self.cpu_sample: tuple | None = None
+        self.stats_calls: list[dict] = []
         self._release = threading.Event()
         self.attrs: dict = {}
         self.set_state(
@@ -144,12 +148,24 @@ class FakeContainer:
         """Let any hung ``exec_run`` return."""
         self._release.set()
 
-    def stats(self, stream=False):
+    def stats(self, stream=False, one_shot=False):
+        self.stats_calls.append({"stream": stream, "one_shot": one_shot})
         if self.stats_error is not None:
             raise self.stats_error
         # 64 MiB used of a 512 MiB limit, so the headline and status line carry
-        # real numbers. CPU needs two samples, so it reads as unknown.
-        return {"memory_stats": {"usage": 64 * 1024 * 1024, "limit": 512 * 1024 * 1024}}
+        # real numbers. CPU reads as unknown until ``cpu_sample`` is set.
+        out: dict = {"memory_stats": {"usage": 64 * 1024 * 1024, "limit": 512 * 1024 * 1024}}
+        if self.cpu_sample is not None:
+            total, system, online = self.cpu_sample
+            out["cpu_stats"] = {
+                "cpu_usage": {"total_usage": total},
+                "system_cpu_usage": system,
+                "online_cpus": online,
+            }
+            # A one-shot read has no earlier sample inside it: Docker leaves
+            # precpu_stats zeroed, so reading it gives a figure that is wrong.
+            out["precpu_stats"] = {"cpu_usage": {"total_usage": 0}, "system_cpu_usage": 0}
+        return out
 
     def exec_run(self, cmd, demux=False):
         self.exec_calls.append(cmd)
@@ -288,7 +304,9 @@ class Rig:
         stack_map: dict | None = None,
         monitor_cls=ContainerMonitor,
         monitoring: bool = True,
+        push_interval: float | None = None,
     ):
+        self.push_interval = push_interval
         self.client = FakeClient(fleet)
         self.pusher = RecordingPusher()
         self.output = str(tmp_path / "out" / "autogatus.yaml")
@@ -341,6 +359,10 @@ class Rig:
             resync_interval=15,
             failure_latch=3,
         )
+        # The keepalive interval (C25). None keeps the monitor's default, a
+        # quarter of the heartbeat. 0 pushes every cycle, as before b5.
+        if self.push_interval is not None:
+            self.monitor.push_interval = self.push_interval
 
     def read(self) -> str:
         try:
@@ -505,11 +527,17 @@ def no_label_fleet() -> list[FakeContainer]:
     ]
 
 
-def run_no_label_fleet(tmp_path) -> list[dict]:
+def run_no_label_fleet(tmp_path, push_interval: float | None = None) -> list[dict]:
     """Two cycles over ``no_label_fleet``. Between them crashy exits, restarter
     bumps its restart count and pauser pauses."""
     fleet = no_label_fleet()
-    rig = Rig(tmp_path, fleet, excludes=["skipme"], stack_map={"web": "apps"})
+    rig = Rig(
+        tmp_path,
+        fleet,
+        excludes=["skipme"],
+        stack_map={"web": "apps"},
+        push_interval=push_interval,
+    )
     records = [cycle_record(rig.tick())]
     by_name = {c.name: c for c in fleet}
     by_name["crashy"].set_state("exited", exit_code=1)

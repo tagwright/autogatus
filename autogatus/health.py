@@ -41,6 +41,9 @@ class ContainerHealth:
     net_tx: float | None = None
     blk_read: float | None = None
     blk_write: float | None = None
+    # The cumulative CPU counters this sample read, kept by the monitor for the
+    # next cycle's CPU percent. Not a metric.
+    cpu_sample: tuple | None = field(default=None, repr=False, compare=False)
 
     @property
     def mem_used_mb(self) -> float | None:

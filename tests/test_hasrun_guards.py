@@ -179,7 +179,7 @@ class _Raw:
         self.attrs = attrs
         self.status = status
 
-    def stats(self, stream=False):
+    def stats(self, stream=False, one_shot=False):
         return {}
 
 

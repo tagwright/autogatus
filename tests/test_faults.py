@@ -75,7 +75,7 @@ def test_write_error_surfaces(tmp_path, caplog):
     # and the error. The last file stays, the cycle's verdicts are still
     # pushed, the summary ends "config write FAILED", and nothing escapes _tick.
     caplog.set_level(logging.INFO, logger="autogatus")
-    rig = Rig(tmp_path, [FakeContainer("wf-a"), FakeContainer("wf-b")])
+    rig = Rig(tmp_path, [FakeContainer("wf-a"), FakeContainer("wf-b")], push_interval=0)
     rig.tick()
     before = pathlib.Path(rig.output).read_bytes()
     rig.client.fleet.append(FakeContainer("wf-c"))  # a change that needs a write
@@ -108,7 +108,13 @@ def test_write_error_is_not_a_loop_error(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="autogatus")
     writer = FaultWriter(str(tmp_path / "out" / "autogatus.yaml"))
     writer.write_error = PermissionError(13, "Permission denied")
-    h = make_deps(tmp_path, [FakeContainer("wf-x")], stop_after=3, writer=writer)
+    h = make_deps(
+        tmp_path,
+        [FakeContainer("wf-x")],
+        env={"AUTOGATUS_PUSH_INTERVAL": "0"},
+        stop_after=3,
+        writer=writer,
+    )
     assert h.run() == 0
     assert len(h.clients) == 1, "a write failure must not reconnect"
     assert [p.key for p in h.pushers[0].pushes] == ["wf-x_wf-x"] * 3

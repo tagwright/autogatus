@@ -17,6 +17,11 @@ Behaviour that keeps the dashboard honest:
   label is drift and pages. Any other state with the label (it has run since it
   was created) is monitored normally, with a hint on how to re-park it.
 - If a container is removed entirely, its declaration is dropped.
+- Stats are one-shot reads, and CPU percent is the change since the previous
+  cycle's sample of the same container (``_cpu_prev``), unknown on a first one.
+- A liveness verdict is pushed only when the push rule says so (``_push_due``):
+  every cycle it fails and for 10 after, on any change, on a keepalive at
+  ``push_interval``, and whenever the last push failed. Checks push once per run.
 """
 
 from __future__ import annotations
@@ -39,7 +44,7 @@ from .lifecycle import completed_verdict, failed_start, has_run, is_done, restar
 from .lifecycle import status as state_status
 from .offline import LIVE, NONE, PARKED, RAN, classify, drift_verdict, parked_verdict, ran_verdict
 from .reconcile import CONTAINED_LOG, done_notes, list_containers
-from .validate import SkipNotes, tier2_problem
+from .validate import SkipNotes, go_duration_ns, tier2_problem
 
 logger = logging.getLogger("autogatus")
 
@@ -95,6 +100,27 @@ class _Candidate:
         return f"{self.decl.get('group', '')}/{self.decl.get('name', '')}"
 
 
+# A failing verdict keeps the next cycles pushed too (C25), so Gatus's failure
+# and success thresholds see a run of results and not one.
+FAIL_TAIL_CYCLES = 10
+
+# The CPU and memory figures of a status line change every cycle and Gatus does
+# not keep a success push's text, so they are not a change worth a push.
+_VOLATILE = re.compile(r"\scpu=\S+\smem=\S+")
+
+
+@dataclass
+class _PushState:
+    sig: tuple
+    last_ok: float | None = None
+    last_failed: bool = False
+    last_fail_cycle: int | None = None
+
+
+def _signature(v: Verdict) -> tuple:
+    return (v.success, _VOLATILE.sub("", v.error))
+
+
 class ContainerMonitor:
     def __init__(
         self,
@@ -113,6 +139,8 @@ class ContainerMonitor:
         exec_enabled=False,
         resync_interval: int = 15,
         failure_latch: int = 3,
+        push_interval: float | None = None,
+        clock=time.monotonic,
     ):
         self.client = client
         self.pusher = pusher
@@ -131,6 +159,23 @@ class ContainerMonitor:
         self.exec_enabled = exec_enabled
         self.resync_interval = resync_interval
         self.failure_latch = failure_latch
+        # How long a liveness push may be held back while nothing changes (C25).
+        # None is a quarter of the heartbeat, 0 pushes every cycle.
+        quarter = (go_duration_ns(heartbeat_interval) or 90e9) / 1e9 / 4
+        if push_interval is None or push_interval >= quarter * 4:
+            push_interval = quarter
+        self.push_interval = push_interval
+        self._clock = clock
+        # The push rule's memory, per liveness key: what was last pushed, when a
+        # push last succeeded, whether the last one failed, and the cycle of the
+        # last failing push. ``_live_keys`` names the keys this cycle's liveness
+        # verdicts carry, which the rule covers and a check's key never is.
+        self._cycle = 0
+        self._push_state: dict[str, _PushState] = {}
+        self._live_keys: set[str] = set()
+        # Each container's CPU counters from the last cycle that read them, by
+        # container id, so CPU percent is the change since then (C24).
+        self._cpu_prev: dict[str, tuple] = {}
         self._warned_exec_disabled = False
         # Point-in-time failures (OOM, a restart bump) show for one cycle then
         # recover, so Gatus's default failure-threshold of 3 never fires. Latch
@@ -395,6 +440,7 @@ class ContainerMonitor:
         declarations.append(cand.decl)
         declared_keys.add(key)
         push_verdicts.append((key, verdict))
+        self._live_keys.add(key)
         if self.store is not None:
             self.store.update(key, stack, name, health, verdict, now)
 
@@ -509,6 +555,8 @@ class ContainerMonitor:
 
         self._skips.begin()
         self._collisions.begin()
+        self._cycle += 1
+        self._live_keys = set()
 
         # The autogatus.offline class of every container, read fresh each cycle
         # from the label and Docker's own state. Nothing about it is remembered.
@@ -603,7 +651,12 @@ class ContainerMonitor:
         # fan it out across a thread pool. Each call is an independent request.
         def _collect(cand):
             try:
-                health = collect_health(cand.container, cand.stack, with_stats=cand.running)
+                health = collect_health(
+                    cand.container,
+                    cand.stack,
+                    with_stats=cand.running,
+                    prev_cpu=self._cpu_prev.get(getattr(cand.container, "id", None)),
+                )
                 return cand, health, None
             except Exception as e:
                 return cand, None, e
@@ -618,6 +671,7 @@ class ContainerMonitor:
             if err is not None:
                 self._contained(cand.container, err)
                 continue
+            self._remember_cpu(cand, health)
             try:
                 self._liveness(cand, health, now, declarations, push_verdicts, declared_keys)
             except Exception as e:
@@ -669,6 +723,9 @@ class ContainerMonitor:
 
         # Forget containers and checks that no longer exist.
         done_notes.prune(listed)
+        listed_ids = {getattr(c, "id", None) for c in listed}
+        self._cpu_prev = {k: v for k, v in self._cpu_prev.items() if k in listed_ids}
+        self._push_state = {k: v for k, v in self._push_state.items() if k in declared_keys}
         self._prev_restart = {k: v for k, v in self._prev_restart.items() if k in present}
         self._latched = {k: v for k, v in self._latched.items() if k in present}
         self._check_last_run = {k: v for k, v in self._check_last_run.items() if k in declared_keys}
@@ -681,6 +738,18 @@ class ContainerMonitor:
         if not defer:
             push_verdicts.extend(self.run_checks())
         return declarations, push_verdicts
+
+    def _remember_cpu(self, cand: _Candidate, health) -> None:
+        """Keep this cycle's CPU counters as the next cycle's baseline. A
+        container that is not running has no baseline, so the first sample
+        after it runs again is unknown instead of spanning the gap."""
+        cid = getattr(cand.container, "id", None)
+        if cid is None:
+            return
+        if not cand.running:
+            self._cpu_prev.pop(cid, None)
+        elif health.cpu_sample is not None:
+            self._cpu_prev[cid] = health.cpu_sample
 
     def _capped(self, chk, container_name: str):
         """The check with its timeout held to MAX_CHECK_TIMEOUT (B5-P4), one WARN
@@ -761,9 +830,46 @@ class ContainerMonitor:
         self._abandoned_now = set()
         return push_verdicts
 
+    def _push_due(self, key: str, v: Verdict) -> bool:
+        """The push rule for a liveness verdict (C25, B5-F3). Due when it is
+        failing, a failing one was pushed in the last ``FAIL_TAIL_CYCLES``
+        cycles, it differs from the last one pushed, no push has succeeded
+        within ``push_interval``, the last push failed, or this process has not
+        pushed the key yet. An interval of 0 pushes every cycle."""
+        if self.push_interval <= 0:
+            return True
+        st = self._push_state.get(key)
+        if st is None or st.last_failed or not v.success:
+            return True
+        if st.last_fail_cycle is not None and self._cycle - st.last_fail_cycle <= FAIL_TAIL_CYCLES:
+            return True
+        if st.sig != _signature(v):
+            return True
+        return st.last_ok is None or self._clock() - st.last_ok >= self.push_interval
+
+    def _record_push(self, key: str, v: Verdict, ok: bool) -> None:
+        st = self._push_state.get(key)
+        if st is None:
+            st = self._push_state[key] = _PushState(_signature(v))
+        st.sig = _signature(v)
+        st.last_failed = not ok
+        if ok:
+            st.last_ok = self._clock()
+        if not v.success:
+            st.last_fail_cycle = self._cycle
+
     def push_all(self, verdicts) -> int:
+        """Push ``(key, verdict)`` pairs and return how many were accepted. A
+        liveness verdict goes only when the push rule says so, a check's always
+        does. The return counts what was sent."""
         pushed = 0
         for key, v in verdicts:
-            if self.pusher.push(key, v.success, v.error, v.headline):
+            live = key in self._live_keys
+            if live and not self._push_due(key, v):
+                continue
+            ok = bool(self.pusher.push(key, v.success, v.error, v.headline))
+            if live:
+                self._record_push(key, v, ok)
+            if ok:
                 pushed += 1
         return pushed
