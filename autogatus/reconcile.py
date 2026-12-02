@@ -9,6 +9,7 @@ import tempfile
 from .alerts import filter_alerts
 from .gatuskey import CollisionNotes, KeyOwners, gatus_key
 from .labels import parse_container_endpoints, unconsumed_keys
+from .lifecycle import DONE_LOG
 from .offline import (
     BAD_VALUE_LOG,
     INVALID,
@@ -107,8 +108,31 @@ class OfflineNotes:
         self._invalid = {t for t in self._invalid if t[0] in names}
 
 
+class DoneNotes:
+    """Logs a finished one-shot once per container id (HRN-D5). A recreate gives
+    a new id, so it is logged afresh, and the record is pruned to the containers
+    that still exist. It only suppresses a repeat line, so a restart starting it
+    empty changes nothing but one INFO line."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self._logged: set[str] = set()
+
+    def observe(self, container, policy: str) -> None:
+        cid = _container_id(container)
+        if cid not in self._logged:
+            logger.info(DONE_LOG, container.name, policy)
+            self._logged.add(cid)
+
+    def prune(self, containers) -> None:
+        self._logged &= {_container_id(c) for c in containers}
+
+
 # One per process, like the alert-drop warnings. A restart starts it empty.
 offline_notes = OfflineNotes()
+done_notes = DoneNotes()
 # The tier-1 endpoints skipped as invalid, warned once each while the cause lasts.
 tier1_skips = SkipNotes()
 # The tier-1 endpoints that lost their Gatus key to another tier-1 endpoint (C11).

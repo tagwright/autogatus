@@ -65,10 +65,18 @@ def _owned(cycle: Cycle, name: str):
 # --- guard_invalid_never_silences --------------------------------------------
 
 
+def _record(cycle: Cycle, name: str):
+    """What a cycle declared for ``name`` and pushed, as comparable data."""
+    ext, tier1 = _owned(cycle, name)
+    return ext, tier1, [(p.key, p.success, p.error) for p in cycle.pushes]
+
+
 def guard_invalid_never_silences(parse, tmp_path) -> None:
-    """For every non-truthy value, every declaration ``_tick`` produces for that
-    container stays enabled and keeps its alerts, in every Docker state,
-    including the parked-shaped one."""
+    """For every non-truthy value, every step in every Docker state, including
+    the parked-shaped one, ``_tick`` produces the same declarations and pushes
+    as the same container with no label at all, and every declaration it holds
+    stays enabled and keeps its alerts. A never-started container gets no
+    liveness endpoint either way, so a typo can neither silence nor add one."""
     with mock.patch.object(offline, "parse_offline", parse):
         for i, value in enumerate(NON_TRUTHY):
             name = f"c{i}"
@@ -78,7 +86,9 @@ def guard_invalid_never_silences(parse, tmp_path) -> None:
                 "gatus.web.url": f"http://{name}/",
                 "autogatus.check.c.exec": "true",
             }
+            plain_labels = {k: v for k, v in labels.items() if k != OFFLINE_LABEL}
             rig = Rig(tmp_path / name, [FakeContainer(name, "running", labels)])
+            plain = Rig(tmp_path / f"{name}-plain", [])
             steps = [
                 FakeContainer(name, "running", labels),
                 FakeContainer(name, "created", labels, cid=f"{name}-2"),
@@ -88,8 +98,12 @@ def guard_invalid_never_silences(parse, tmp_path) -> None:
             for step in steps:
                 rig.client.fleet = [step]
                 cycle = rig.tick()
+                err = step.attrs["State"]["Error"]
+                twin = FakeContainer(name, step.status, plain_labels, cid=step.id, error=err)
+                plain.client.fleet = [twin]
+                assert _record(cycle, name) == _record(plain.tick(), name), (value, step.status)
                 ext, tier1 = _owned(cycle, name)
-                assert len(ext) == 2 and len(tier1) == 1, (value, step.status, ext, tier1)
+                assert len(tier1) == 1, (value, step.status, tier1)
                 for d in ext + tier1:
                     assert d.get("enabled", True) is not False, (value, step.status, d)
                     assert d.get("alerts"), (value, step.status, d)

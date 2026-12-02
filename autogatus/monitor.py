@@ -2,12 +2,15 @@
 endpoints in the Gatus config, and push per-container verdicts.
 
 Behaviour that keeps the dashboard honest:
-- A container is monitored once we've seen it running. That way a service that
-  crashes or is stopped keeps its endpoint and flips to failing (with a
-  heartbeat backstop), while a one-shot that merely exited before we ever saw it
-  run is not monitored (no phantom "down" rows).
+- A container is monitored when Docker's own state says it has run (see
+  lifecycle.py): running, or stopped with a StartedAt, or a start that failed.
+  That is read fresh each cycle with nothing remembered, so a stopped service
+  keeps its endpoint and flips to failing (with a heartbeat backstop) across an
+  autogatus or host restart. A container that was created and never started is
+  not monitored. A one-shot that exited 0 under a restart policy of no or
+  on-failure is done: declared normally and pushed a completed verdict, not down.
 - A container labeled autogatus.offline=true is always declared, even one never
-  seen running, so its Gatus history survives an autogatus restart. While it is
+  started, so its Gatus history survives an autogatus restart. While it is
   parked (created by docker compose up --no-start and never started since) its
   liveness and check endpoints are frozen: declared with enabled: false and no
   alerts, and nothing is pushed to them. Running, restarting or paused with the
@@ -31,8 +34,10 @@ from .collector import _uptime_seconds, collect_health
 from .duration import duration_notes, parse_duration_seconds
 from .gatuskey import CollisionNotes, KeyOwners, gatus_key, unproven_chars
 from .health import Thresholds, Verdict, evaluate
+from .lifecycle import completed_verdict, failed_start, has_run, is_done, restart_policy
+from .lifecycle import status as state_status
 from .offline import LIVE, NONE, PARKED, RAN, classify, drift_verdict, parked_verdict, ran_verdict
-from .reconcile import CONTAINED_LOG, list_containers
+from .reconcile import CONTAINED_LOG, done_notes, list_containers
 from .validate import SkipNotes, tier2_problem
 
 logger = logging.getLogger("autogatus")
@@ -131,7 +136,6 @@ class ContainerMonitor:
         # them failing for a few cycles. name -> [remaining_cycles, reason].
         self._latched: dict[str, list] = {}
         self._warned_bad_threshold: set[str] = set()
-        self._seen_running: set[str] = set()
         self._prev_restart: dict[str, int] = {}
         # Checks run on their own cadence, so remember when each last ran and its
         # last verdict (reused between runs so the endpoint stays in the store).
@@ -193,14 +197,16 @@ class ContainerMonitor:
         return classify(container.labels or {}, getattr(container, "attrs", None))
 
     def _eligible(self, container, oclass: str) -> bool:
-        """Whether a container gets a liveness endpoint this cycle. A container
-        declared offline always does, in every class, even one never seen
-        running, so its endpoint and its Gatus history survive an autogatus
-        restart. Anything else keeps the one-shot rule: declared once seen
-        running."""
+        """Whether a container gets a liveness endpoint this cycle, from its
+        offline class and Docker's own state alone (#1460). A container declared
+        offline always does, in every class. Any other does when it is running,
+        has run (a StartedAt Docker never clears), or failed to start. A
+        container that was only created gets none. Nothing is remembered, so a
+        fresh monitor reads the same as a long-running one."""
         if oclass != NONE:
             return True
-        return container.name in self._seen_running
+        attrs = getattr(container, "attrs", None)
+        return state_status(attrs) == "running" or has_run(attrs) or failed_start(attrs)
 
     @staticmethod
     def _frozen(oclass: str) -> bool:
@@ -359,7 +365,17 @@ class ContainerMonitor:
             prev_restart_count=prev_restart,
             headline_metric=self.headline_metric,
         )
-        verdict = self._apply_latch(name, health, prev_restart, verdict)
+        attrs = getattr(c, "attrs", None)
+        if is_done(attrs, cand.oclass):
+            # A finished one-shot: shown as completed, never latched failing,
+            # and any latch armed before it finished is dropped. The restart
+            # count is still recorded so a later re-run compares fairly.
+            policy = restart_policy(attrs) or ""
+            self._latched.pop(name, None)
+            verdict = completed_verdict(verdict, policy)
+            done_notes.observe(c, policy)
+        else:
+            verdict = self._apply_latch(name, health, prev_restart, verdict)
         self._prev_restart[name] = health.restart_count
         if cand.oclass == LIVE:
             verdict = drift_verdict(verdict, health.state)
@@ -462,6 +478,7 @@ class ContainerMonitor:
         if containers is None:
             containers = list_containers(self.client)
 
+        listed = containers
         present = {c.name for c in containers}
         now = time.time()
         declarations: list = []
@@ -493,10 +510,8 @@ class ContainerMonitor:
                 if self._excluded(c.name) or self._monitor_disabled(c):
                     continue
                 running = c.status == "running"
-                if running:
-                    self._seen_running.add(c.name)
                 if not self._eligible(c, classes[c.name]):
-                    continue  # undeclared and never observed running -> one-shot, skip
+                    continue  # created and never started: nothing to monitor yet
                 cand = self._liveness_candidate(
                     c, self._stack_for(c), running, classes[c.name], allowlist
                 )
@@ -646,7 +661,7 @@ class ContainerMonitor:
         duration_notes.prune(present)
 
         # Forget containers and checks that no longer exist.
-        self._seen_running &= present
+        done_notes.prune(listed)
         self._prev_restart = {k: v for k, v in self._prev_restart.items() if k in present}
         self._latched = {k: v for k, v in self._latched.items() if k in present}
         self._check_last_run = {k: v for k, v in self._check_last_run.items() if k in declared_keys}

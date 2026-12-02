@@ -75,8 +75,10 @@ class FakeContainer:
         restart_count: int = 0,
         cid: str | None = None,
         oom: bool = False,
+        restart_policy: str = "unless-stopped",
     ):
         self.name = name
+        self.restart_policy = restart_policy
         self.id = cid or f"{name}-id"
         self.labels = dict(labels or {})
         self.exec_calls: list = []
@@ -127,6 +129,7 @@ class FakeContainer:
                 "FinishedAt": ZERO_TIME if status in _LIVE or status == "created" else OLD_START,
             },
             "RestartCount": restart_count,
+            "HostConfig": {"RestartPolicy": {"Name": self.restart_policy, "MaximumRetryCount": 0}},
         }
 
     @property
@@ -303,7 +306,13 @@ class Rig:
         """A new monitor, store and writer, as run() makes them on startup. The
         process-wide log notes (offline, tier-1 skips, bad durations) start
         empty too, as in a new process."""
-        for name in ("offline_notes", "tier1_skips", "tier1_collisions", "unconsumed_notes"):
+        for name in (
+            "offline_notes",
+            "done_notes",
+            "tier1_skips",
+            "tier1_collisions",
+            "unconsumed_notes",
+        ):
             notes = getattr(reconcile, name, None)
             if notes is not None:
                 notes.reset()
@@ -466,7 +475,7 @@ def no_label_fleet() -> list[FakeContainer]:
             },
         ),
         FakeContainer("worker"),
-        FakeContainer("job", status="exited", exit_code=0),
+        FakeContainer("job", status="exited", exit_code=0, restart_policy="no"),
         FakeContainer("made", status="created"),
         FakeContainer("crashy"),
         FakeContainer("quiet", labels={"autogatus.alerts": "none"}),

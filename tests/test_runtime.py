@@ -17,18 +17,24 @@ TIER1 = {
 
 
 class FakeContainer:
-    def __init__(self, name, status="running", labels=None, restart_count=0):
+    def __init__(
+        self, name, status="running", labels=None, restart_count=0, restart_policy="unless-stopped"
+    ):
         self.name = name
         self.status = status
         self.labels = labels or {}
+        # Docker zeroes StartedAt only for a container that was never started.
+        # A stopped one keeps the time its process began.
+        started = "0001-01-01T00:00:00Z" if status == "created" else "2026-01-01T00:00:00Z"
         self.attrs = {
             "State": {
                 "Status": status,
                 "ExitCode": 0,
                 "OOMKilled": False,
-                "StartedAt": "0001-01-01T00:00:00Z",
+                "StartedAt": started,
             },
             "RestartCount": restart_count,
+            "HostConfig": {"RestartPolicy": {"Name": restart_policy}},
         }
 
     def stats(self, stream=False):
@@ -108,7 +114,6 @@ def test_monitor_state_survives_client_swap():
     c = FakeContainer("svc", status="running")
     m = _monitor(FakeClient([c]))
     m.reconcile()
-    assert "svc" in m._seen_running
 
     # Simulate a reconnect the way run() does: swap only the client, keep the
     # monitor. A now-stopped container must stay monitored, not be reclassified.
@@ -118,6 +123,11 @@ def test_monitor_state_survives_client_swap():
     keys = [k for k, _ in verdicts]
     assert any("svc" in k for k in keys)
     assert verdicts[0][1].success is False
+
+    # The monitor holds no memory of it: a fresh one declares it the same way.
+    _, fresh = _monitor(FakeClient([stopped])).reconcile()
+    assert [k for k, _ in fresh] == keys
+    assert fresh[0][1].success is False
 
 
 # --- Fix 4: sub-second resync interval floors at 1s ---

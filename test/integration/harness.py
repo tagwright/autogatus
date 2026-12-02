@@ -540,20 +540,21 @@ def h1(ctx: Run) -> None:
 
 
 def h2(ctx: Run) -> None:
-    # Control: t0 is unlabeled and stopped, so a restarted autogatus has never
-    # seen it running and drops it. Gatus must log that deletion, which proves
-    # the absence check below would catch the parked key being dropped.
-    tup("stop", S0)
-    hold(3 * RESYNC, "autogatus sees t0 stopped")
-    n1, newest1 = count_newest(K1)
+    # Control: t0 is unlabeled. A stopped container that has run is no longer
+    # dropped by a restarted autogatus, so the control is a removal: once t0 is
+    # gone from Docker, Gatus must log its deletion, which proves the absence
+    # check below would catch the parked key being dropped.
     t = time.time()
+    tup("rm", "-sf", S0)
+    hold(3 * RESYNC, "autogatus sees t0 removed")
+    n1, newest1 = count_newest(K1)
     dd("restart", AG)
     t_write = wait_write(t)
     wait_reload(t_write)
     hold(3, "settle after the reload")
     deletions = gatus_lines(t, "Deleting endpoints with keys")
     log(f"  deletion lines: {[x.strip()[:200] for x in deletions]}")
-    check(any(K0 in line for line in deletions), "control: Gatus deleted the never-seen t0")
+    check(any(K0 in line for line in deletions), "control: Gatus deleted the removed t0")
     check(not any(K1 in line for line in deletions), f"Gatus did not delete {K1}")
     check(K1 in listed_keys(), f"{K1} still listed after the autogatus restart")
     check(count_newest(K1) == (n1, newest1), "count and newest unchanged across the restart")

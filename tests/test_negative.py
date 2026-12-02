@@ -17,18 +17,24 @@ from autogatus.store import Store
 
 
 class FakeContainer:
-    def __init__(self, name, status="running", labels=None, restart_count=0):
+    def __init__(
+        self, name, status="running", labels=None, restart_count=0, restart_policy="unless-stopped"
+    ):
         self.name = name
         self.status = status
         self.labels = labels or {}
+        # Docker zeroes StartedAt only for a container that was never started.
+        # A stopped one keeps the time its process began.
+        started = "0001-01-01T00:00:00Z" if status == "created" else "2026-01-01T00:00:00Z"
         self.attrs = {
             "State": {
                 "Status": status,
                 "ExitCode": 0,
                 "OOMKilled": False,
-                "StartedAt": "0001-01-01T00:00:00Z",
+                "StartedAt": started,
             },
             "RestartCount": restart_count,
+            "HostConfig": {"RestartPolicy": {"Name": restart_policy}},
         }
 
     def stats(self, stream=False):
@@ -63,12 +69,15 @@ def _monitor(client, store=None):
     )
 
 
-def test_monitor_skips_one_shot_exited_container():
-    # Gate: a container never observed running (e.g. a completed one-shot) is
-    # not monitored -> no phantom "down" row.
-    client = FakeClient([FakeContainer("job", status="exited")])
-    decls, verdicts = _monitor(client).reconcile()
-    assert verdicts == []
+def test_monitor_one_shot_done_not_down():
+    # Gate: a completed one-shot (restart policy no, exited 0) is never a
+    # phantom "down" row. It is declared and shown as completed, not failing.
+    job = FakeContainer("job", status="exited", restart_policy="no")
+    decls, verdicts = _monitor(FakeClient([job])).reconcile()
+    assert [d["name"] for d in decls] == ["job"]
+    assert len(verdicts) == 1
+    assert verdicts[0][1].success is True
+    assert verdicts[0][1].error.startswith("completed: exited (0), restart policy no")
 
 
 def test_monitor_keeps_container_seen_then_exited():

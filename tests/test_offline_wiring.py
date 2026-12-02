@@ -14,7 +14,6 @@ report).
 
 from __future__ import annotations
 
-import json
 import logging
 import pathlib
 
@@ -23,9 +22,7 @@ from fakes import (
     FakeContainer,
     Rig,
     RunCheckSpy,
-    dump_golden,
     normalize,
-    run_no_label_fleet,
     started_now,
 )
 
@@ -36,7 +33,6 @@ OFF = {OFFLINE_LABEL: "true"}
 MC = "minecraft"
 MC_KEY = "minecraft_minecraft"
 FAILED_START = 'exec: "/nonexistent": stat /nonexistent: no such file or directory'
-GOLDEN = pathlib.Path(__file__).parent / "golden" / "no_label_fleet.json"
 
 
 def _alerts(name: str) -> list:
@@ -340,23 +336,20 @@ def test_invalid_value_behaves_undeclared_and_warns_once(tmp_path, caplog, spy):
     caplog.clear()
     plain, _ = _records(tmp_path, None)
     assert bad == plain
-    # A never-seen stopped container is skipped, as it is with no label.
-    text = bad[-1][0]
-    assert "name: stopped" not in text
-    assert "enabled" not in text
+    # A stopped container that has run is declared and failing, as it is with
+    # no label, and nothing is frozen.
+    for records in (bad, plain):
+        text, pushes = records[-1]
+        assert "name: stopped" in text
+        assert "enabled" not in text
+        stopped = [p for p in pushes if p["key"] == "stopped_stopped"]
+        assert [p["success"] for p in stopped] == [False]
+        assert stopped[0]["error"].startswith("exited (0)")
     bad_lines = [m for m in warnings if m.startswith("bad autogatus.offline=")]
     assert sorted(bad_lines) == sorted(
         f"bad autogatus.offline=maybe on {n}, treating it as not offline"
         for n in ("stopped", "made", "up", "probe")
     )
-
-
-def test_no_label_output_unchanged(tmp_path):
-    records = run_no_label_fleet(tmp_path)
-    golden = GOLDEN.read_text()
-    assert dump_golden(records) == golden
-    for cycle in json.loads(golden)["cycles"]:
-        assert "enabled" not in cycle["file"]
 
 
 def test_list_failure_keeps_frozen_endpoint(tmp_path, caplog):

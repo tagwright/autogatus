@@ -26,6 +26,7 @@ The classes:
 from __future__ import annotations
 
 from .health import Verdict
+from .lifecycle import has_run
 
 OFFLINE_LABEL = "autogatus.offline"
 
@@ -46,8 +47,6 @@ RAN = "ran"
 
 # Docker statuses that hold a process. paused counts, it still has one.
 LIVE_STATES = frozenset({"running", "restarting", "paused"})
-
-_ZERO_TIME = "0001-01-01"
 
 PARKED_TEXT = "offline as declared (autogatus.offline=true) | state=created"
 DRIFT_PREFIX = "drift: declared offline (autogatus.offline=true) but the container is "
@@ -84,13 +83,6 @@ def is_declared(labels) -> bool:
     return parse_offline((labels or {}).get(OFFLINE_LABEL)) == DECLARED
 
 
-def _never_started(started_at) -> bool:
-    if started_at is None:
-        return True
-    text = str(started_at).strip()
-    return text == "" or text.startswith(_ZERO_TIME)
-
-
 def classify(labels, attrs) -> str:
     """One of ``none``, ``parked``, ``live`` or ``ran`` for a container.
 
@@ -107,7 +99,7 @@ def classify(labels, attrs) -> str:
     status = state.get("Status")
     if status in LIVE_STATES:
         return LIVE
-    if status == "created" and _never_started(state.get("StartedAt")) and not state.get("Error"):
+    if status == "created" and not has_run(attrs) and not state.get("Error"):
         return PARKED
     return RAN
 

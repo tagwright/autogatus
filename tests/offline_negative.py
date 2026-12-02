@@ -8,6 +8,8 @@ the guard can catch its violation re-runs on every CI.
 
 from __future__ import annotations
 
+from autogatus.lifecycle import failed_start, has_run
+from autogatus.lifecycle import status as state_status
 from autogatus.monitor import ContainerMonitor, _gatus_key
 from autogatus.offline import (
     DECLARED,
@@ -40,10 +42,12 @@ def classify_quiet_when_not_live(labels, attrs) -> str:
 
 class TodaysGateMonitor(ContainerMonitor):
     """For guard_declared_always_declared: eligibility that ignores the label,
-    which is the one-shot rule as it stood before the offline label."""
+    so a declared-offline container is declared only by Docker's own state (it
+    is running, has run or failed to start), which a parked one never is."""
 
     def _eligible(self, container, oclass: str) -> bool:
-        return container.name in self._seen_running
+        attrs = getattr(container, "attrs", None)
+        return state_status(attrs) == "running" or has_run(attrs) or failed_start(attrs)
 
 
 class DisablesAllDeclaredMonitor(ContainerMonitor):
