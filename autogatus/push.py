@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable, Iterable
 
@@ -26,10 +27,17 @@ class GatusPusher:
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
+        # The push pool has 8 workers sharing this session (C26), so its
+        # connection pool holds 8 connections.
         self._session = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=1, pool_maxsize=8)
+        self._session.mount("http://", adapter)
+        self._session.mount("https://", adapter)
         self._clock = clock
         # key -> when it was first seen in the written file, and the keys whose
         # late 404 has been warned since their last successful push.
+        # The pool's workers all read and write them, so a lock holds both.
+        self._lock = threading.Lock()
         self._written: dict[str, float] = {}
         self._warned_404: set[str] = set()
 
@@ -37,8 +45,9 @@ class GatusPusher:
         """Record the keys the generated file now holds. A key keeps the time
         it first appeared, and a key no longer in the file is forgotten."""
         now = self._clock()
-        self._written = {k: self._written.get(k, now) for k in keys}
-        self._warned_404 &= set(self._written)
+        with self._lock:
+            self._written = {k: self._written.get(k, now) for k in keys}
+            self._warned_404 &= set(self._written)
 
     def push(self, key: str, success: bool, error: str = "", duration=None) -> bool:
         """POST one status. ``key`` is the external endpoint key (group_name).
@@ -67,12 +76,18 @@ class GatusPusher:
             logger.warning("push failed for %s: %s", key, e)
             return False
         if resp.status_code == 200:
-            self._warned_404.discard(key)
+            with self._lock:
+                self._warned_404.discard(key)
             return True
         if resp.status_code == 404:
-            since = self._written.get(key)
-            if since is not None and self._clock() - since > REGISTER_WINDOW:
-                if key not in self._warned_404:
+            with self._lock:
+                since = self._written.get(key)
+                late = since is not None and self._clock() - since > REGISTER_WINDOW
+                first = late and key not in self._warned_404
+                if late:
+                    self._warned_404.add(key)
+            if late and since is not None:
+                if first:
                     logger.warning(
                         "push %s -> HTTP 404 %.0fs after it was written: Gatus has not "
                         "loaded this endpoint (an invalid config it refused, or a key "
@@ -80,7 +95,6 @@ class GatusPusher:
                         key,
                         self._clock() - since,
                     )
-                    self._warned_404.add(key)
                 return False
             logger.debug("endpoint %s not registered yet (will retry)", key)
             return False

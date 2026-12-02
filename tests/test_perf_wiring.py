@@ -388,3 +388,175 @@ def test_golden_with_push_every_cycle(tmp_path):
     # change the 0 setting exists to undo.
     quiet = run_no_label_fleet(tmp_path / "default")
     assert len(quiet[1]["pushes"]) < len(records[1]["pushes"])
+
+
+class SlowPusher:
+    """A pusher whose push sleeps, and whose chosen keys hang until released.
+    It records the most pushes in flight at once and which keys it finished."""
+
+    def __init__(self, delay: float = 0.0, hang=()):
+        self.delay = delay
+        self.hang = set(hang)
+        self.release = threading.Event()
+        self.lock = threading.Lock()
+        self.inflight = 0
+        self.peak = 0
+        self.started: list[str] = []
+        self.done: list[str] = []
+        self.pushes: list = []
+        self.fail_keys: set[str] = set()
+
+    def push(self, key, success, error="", duration=None):
+        with self.lock:
+            self.inflight += 1
+            self.peak = max(self.peak, self.inflight)
+            self.started.append(key)
+        try:
+            if key in self.hang:
+                self.release.wait(10)
+            else:
+                time.sleep(self.delay)
+        finally:
+            with self.lock:
+                self.inflight -= 1
+                self.done.append(key)
+                self.pushes.append(key)
+        return key not in self.fail_keys
+
+
+def _pool_rig(tmp_path, n, pusher, *, deadline=None, push_interval=None):
+    rig = Rig(tmp_path, [FakeContainer(f"c{i:02d}") for i in range(n)], push_interval=push_interval)
+    rig.monitor.pusher = pusher  # type: ignore[union-attr]
+    if deadline is not None:
+        rig.monitor.push_deadline = deadline  # type: ignore[union-attr]
+    return rig
+
+
+def _wait_for(pred, secs=5.0) -> bool:
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(0.01)
+    return pred()
+
+
+def test_push_pool_deadline(tmp_path, caplog):
+    # C26. Sixteen pushes of 0.25 s: serial is 4 s, eight workers are two
+    # rounds. Never more than eight in flight, and every result is recorded on
+    # the monitor, so the second cycle holds all of them back.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    pusher = SlowPusher(delay=0.25)
+    rig = _pool_rig(tmp_path, 16, pusher)
+    t0 = time.monotonic()
+    rig.tick()
+    took = time.monotonic() - t0
+    assert len(pusher.pushes) == 16
+    assert took < 1.5, took
+    assert 2 <= pusher.peak <= 8, pusher.peak
+    assert not [m for m in _messages(caplog) if "push deadline" in m]
+    # Recorded: nothing is due on the next cycle.
+    before = len(pusher.pushes)
+    rig.tick()
+    assert len(pusher.pushes) == before
+
+
+def test_push_pool_deadline_reached(tmp_path, caplog):
+    # C26. Three pushes hang. The cycle ends at the deadline, one WARN names
+    # the count, those pushes are counted failed, and they are due again next
+    # cycle while the others are not.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    hung = {"c00_c00", "c01_c01", "c02_c02"}
+    pusher = SlowPusher(delay=0.0, hang=hung)
+    rig = _pool_rig(tmp_path, 10, pusher, deadline=0.4)
+    try:
+        t0 = time.monotonic()
+        rig.tick()
+        took = time.monotonic() - t0
+        assert took < 3.0, took
+        warns = [m for m in _messages(caplog) if "push deadline reached" in m]
+        assert len(warns) == 1, warns
+        assert warns[0].startswith("push deadline reached after 0."), warns
+        assert warns[0].endswith("s, 3 pushes not sent"), warns
+        summary = [m for m in _messages(caplog) if m.startswith("reconcile:")]
+        assert summary == ["reconcile: 10 monitored, 7 pushed, 3 failed, config written"], summary
+    finally:
+        pusher.release.set()
+    assert _wait_for(lambda: len(pusher.done) == 10)
+    pusher.pushes.clear()
+    pusher.hang = set()
+    rig.tick()
+    assert sorted(pusher.pushes) == sorted(hung)
+
+
+def test_push_pool_deadline_queued_pushes(tmp_path, caplog):
+    # C26. More pushes than workers, and eight hang. The four queued behind
+    # them never start, and all twelve are not sent.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    hung = {f"c{i:02d}_c{i:02d}" for i in range(8)}
+    pusher = SlowPusher(hang=hung)
+    rig = _pool_rig(tmp_path, 12, pusher, deadline=0.4)
+    try:
+        rig.tick()
+        warns = [m for m in _messages(caplog) if "push deadline reached" in m]
+        assert len(warns) == 1 and warns[0].endswith("s, 12 pushes not sent"), warns
+        assert pusher.peak == 8
+    finally:
+        pusher.release.set()
+    assert _wait_for(lambda: len(pusher.done) == 8)
+    time.sleep(0.2)
+    # The queued four were cancelled, not pushed late.
+    assert len(pusher.started) == 8, pusher.started
+    pusher.pushes.clear()
+    pusher.hang = set()
+    rig.tick()
+    assert len(pusher.pushes) == 12
+
+
+def test_push_deadline_default(tmp_path):
+    # The deadline is the larger of the push timeout and a quarter of the
+    # heartbeat (B5-P8).
+    from autogatus.health import Thresholds
+    from autogatus.monitor import ContainerMonitor
+
+    def make(hb, timeout):
+        return ContainerMonitor(
+            client=None,
+            pusher=None,
+            token="t",
+            stack_map={},
+            thresholds=Thresholds(mem_percent=95.0, cpu_percent=None),
+            excludes=[],
+            heartbeat_interval=hb,
+            push_timeout=timeout,
+        )
+
+    assert make("90s", 15.0).push_deadline == 22.5
+    assert make("20s", 15.0).push_deadline == 15.0
+    assert make("90s", 30.0).push_deadline == 30.0
+
+
+def test_summary_counts_held_back_as_unchanged(tmp_path, caplog):
+    # A verdict the push rule holds back is not a failure. Show it as unchanged,
+    # right after the pushed count.
+    caplog.set_level(logging.INFO, logger="autogatus")
+    fleet = [FakeContainer("a"), FakeContainer("b"), FakeContainer("c")]
+    rig = Rig(tmp_path, fleet)
+    rig.tick()
+    caplog.clear()
+    # One push fails, the other two are held back.
+    fleet[0].set_state("exited", exit_code=1)
+    rig.pusher.fail_keys = {_key("a")}
+    rig.tick()
+    summary = [m for m in _messages(caplog) if m.startswith("reconcile:")]
+    assert summary == ["reconcile: 3 monitored, 0 pushed, 2 unchanged, 1 failed"], summary
+    # A config write beside held-back verdicts reports no failure. The failing
+    # container is still inside its tail, so it is pushed with the new one.
+    caplog.clear()
+    rig.pusher.fail_keys = set()
+    rig.client.fleet.append(FakeContainer("d"))
+    rig.tick()
+    summary = [m for m in _messages(caplog) if m.startswith("reconcile:")]
+    assert summary == ["reconcile: 4 monitored, 2 pushed, 2 unchanged, 0 failed, config written"], (
+        summary
+    )

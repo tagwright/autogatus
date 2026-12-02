@@ -104,6 +104,9 @@ class _Candidate:
 # and success thresholds see a run of results and not one.
 FAIL_TAIL_CYCLES = 10
 
+# Pushes to Gatus go out from this many workers (C26, B5-P8).
+PUSH_WORKERS = 8
+
 # The CPU and memory figures of a status line change every cycle and Gatus does
 # not keep a success push's text, so they are not a change worth a push.
 _VOLATILE = re.compile(r"\scpu=\S+\smem=\S+")
@@ -140,6 +143,7 @@ class ContainerMonitor:
         resync_interval: int = 15,
         failure_latch: int = 3,
         push_interval: float | None = None,
+        push_timeout: float = 15.0,
         clock=time.monotonic,
     ):
         self.client = client
@@ -165,6 +169,11 @@ class ContainerMonitor:
         if push_interval is None or push_interval >= quarter * 4:
             push_interval = quarter
         self.push_interval = push_interval
+        # The push phase ends at the larger of the push timeout and a quarter of
+        # the heartbeat (C26, B5-P8), and a push not sent by then is due again.
+        self.push_deadline = max(float(push_timeout), quarter)
+        # How many verdicts the push rule held back in the last ``push_all``.
+        self.last_held = 0
         self._clock = clock
         # The push rule's memory, per liveness key: what was last pushed, when a
         # push last succeeded, whether the last one failed, and the cycle of the
@@ -861,15 +870,56 @@ class ContainerMonitor:
     def push_all(self, verdicts) -> int:
         """Push ``(key, verdict)`` pairs and return how many were accepted. A
         liveness verdict goes only when the push rule says so, a check's always
-        does. The return counts what was sent."""
-        pushed = 0
+        does. The return counts what was sent and accepted, and ``last_held``
+        counts the verdicts the rule held back.
+
+        The pushes go out from ``PUSH_WORKERS`` workers. Each result is recorded
+        here, on the calling thread, so the push rule's state is never written
+        from two threads. The phase ends at ``push_deadline``: a push not sent
+        by then is not recorded, so it is due again next cycle (C26)."""
+        self.last_held = 0
+        todo: list[tuple[str, Verdict, bool]] = []
         for key, v in verdicts:
             live = key in self._live_keys
             if live and not self._push_due(key, v):
+                self.last_held += 1
                 continue
-            ok = bool(self.pusher.push(key, v.success, v.error, v.headline))
+            todo.append((key, v, live))
+        if not todo:
+            return 0
+
+        def send(item: tuple[str, Verdict, bool]) -> bool:
+            key, v, _ = item
+            try:
+                return bool(self.pusher.push(key, v.success, v.error, v.headline))
+            except Exception as e:
+                logger.warning("push failed for %s: %s", key, e)
+                return False
+
+        started = time.monotonic()
+        pool = ThreadPoolExecutor(
+            max_workers=min(PUSH_WORKERS, len(todo)), thread_name_prefix="autogatus-push"
+        )
+        futures = [pool.submit(send, item) for item in todo]
+        wait(futures, timeout=self.push_deadline)
+        # Whatever has not finished is abandoned: a queued push never starts and
+        # a running one ends on its own request timeout.
+        pool.shutdown(wait=False, cancel_futures=True)
+        pushed = 0
+        unsent = 0
+        for (key, v, live), fut in zip(todo, futures, strict=True):
+            if not fut.done() or fut.cancelled():
+                unsent += 1
+                continue
+            ok = fut.result()
             if live:
                 self._record_push(key, v, ok)
             if ok:
                 pushed += 1
+        if unsent:
+            logger.warning(
+                "push deadline reached after %.1fs, %d pushes not sent",
+                time.monotonic() - started,
+                unsent,
+            )
         return pushed

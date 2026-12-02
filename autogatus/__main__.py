@@ -161,6 +161,7 @@ def _build_monitor(deps: Deps, client, store, token):
         headline_metric=s.headline_metric,
         heartbeat_interval=s.heartbeat_interval,
         push_interval=s.push_interval,
+        push_timeout=s.push_timeout,
         default_group=s.default_group,
         store=store,
         default_alert_types=s.alert_types or ["custom"],
@@ -344,16 +345,25 @@ def _tick(client, writer: Writer, monitor) -> None:
         if not write_failed:
             monitor.mark_written(declarations)
         pushed = monitor.push_all(verdicts)
+        held = monitor.last_held
         total = len(verdicts)
         check_verdicts = monitor.run_checks()
         pushed += monitor.push_all(check_verdicts)
+        held += monitor.last_held
         total += len(check_verdicts)
-        failed = total - pushed
+        # A verdict the push rule held back is unchanged, never a failure.
+        failed = total - pushed - held
+        unchanged = f", {held} unchanged" if held else ""
         # Keep a healthy INFO run quiet: only surface a summary when the config
         # changed, a write or a push failed. Steady-state cycles stay at DEBUG.
         if wrote or failed or write_failed:
             logger.info(
-                "reconcile: %d monitored, %d pushed, %d failed%s", total, pushed, failed, status
+                "reconcile: %d monitored, %d pushed%s, %d failed%s",
+                total,
+                pushed,
+                unchanged,
+                failed,
+                status,
             )
         else:
             logger.debug("reconcile: %d monitored, %d pushed (no change)", total, pushed)

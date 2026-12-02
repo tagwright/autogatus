@@ -47,3 +47,42 @@ def test_push_formats_duration_and_truncates_error():
     assert len(params["error"]) == 500
     assert params["success"] == "false"
     assert kwargs["headers"]["Authorization"] == "Bearer tok"
+
+
+def test_pool_workers_share_the_404_window(caplog):
+    # C26. Eight workers push the same late-404 key at once. They all see the
+    # key's first-written time and the warned set, so Gatus's refusal is one
+    # WARN, not one per worker.
+    import logging
+    import threading
+    import time
+
+    caplog.set_level(logging.WARNING, logger="autogatus")
+    now = [1000.0]
+
+    def slow_clock():
+        time.sleep(0.03)  # widens a check-then-act race between the workers
+        return now[0]
+
+    p = GatusPusher("http://gatus:8080", "tok", clock=slow_clock)
+    p._session = MagicMock()
+    p._session.post.return_value = MagicMock(status_code=404, text="")
+    p.mark_written(["k"])
+    now[0] += 120.0
+    results: list[bool] = []
+    threads = [threading.Thread(target=lambda: results.append(p.push("k", True))) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert results == [False] * 8
+    warned = [r for r in caplog.records if "HTTP 404" in r.getMessage()]
+    assert len(warned) == 1, [r.getMessage() for r in warned]
+
+
+def test_session_holds_a_connection_per_worker():
+    # C26. One session shared by 8 workers keeps 8 connections.
+    p = GatusPusher("http://gatus:8080", "tok")
+    for scheme in ("http://x", "https://x"):
+        adapter = p._session.get_adapter(scheme)
+        assert adapter.poolmanager.connection_pool_kw["maxsize"] >= 8
